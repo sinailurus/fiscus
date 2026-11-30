@@ -1,6 +1,8 @@
 /* Fiscus · 主题变量与布局（对齐 SubDeck 主题变量体系，无浏览器默认样式） */
 :root {
   --accent: #4F6EF7;
+  --primary: var(--accent);
+  --primary-weak: color-mix(in srgb, var(--accent) 10%, #ffffff);
   --accent-weak: rgba(79, 110, 247, .12);
   --bg: #F5F6FA;
   --bg-mask-rgb: 244, 246, 251; /* 背景图遮罩颜色（浅色主题：白雾） */
@@ -29,6 +31,7 @@
   --text-3: #6B7280;
   --line: #2E323D;
   --accent-weak: rgba(120, 145, 255, .16);
+  --primary-weak: color-mix(in srgb, var(--accent) 14%, #1D2029);
   --shadow: 0 2px 10px rgba(0, 0, 0, .3);
 }
 * { box-sizing: border-box; }
@@ -139,12 +142,13 @@ a { color: var(--accent); text-decoration: none; }
 .radio-pill { position: relative; flex: 1; }
 .radio-pill input { position: absolute; opacity: 0; }
 .radio-pill span {
-  display: block; text-align: center; padding: 8px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  border: 1px solid var(--line); border-radius: 12px; cursor: pointer; font-size: 13px;
-  background: color-mix(in srgb, var(--text) 7%, var(--panel)); color: var(--text-2); font-weight: 600;
+  display: block; text-align: center; padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border-radius: 10px; cursor: pointer; font-size: 13.5px;
 }
 /* 选中态：accent 实心白字（实心按钮体系，不做描边空心） */
-.radio-pill input:checked + span { border-color: var(--accent); background: var(--accent); color: #fff; font-weight: 700; }
+.radio-pill input:checked + span { border-color: var(--primary); background: var(--primary-weak); color: var(--primary); font-weight: 600; }
 .hex-input { width: 110px; flex: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; letter-spacing: .5px; }
 .color-row { display: flex; align-items: center; gap: 12px; }
 /* 表单统一竖排（SubDeck 设计语言）：label 在上，控件与说明在下，左对齐 */
