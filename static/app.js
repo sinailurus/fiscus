@@ -69,8 +69,12 @@ function applyBrand() {
     const url = s.bg_image.startsWith("preset:")
       ? `/assets/bg/${s.bg_image.split(":")[1]}.jpg` : `/api/brand/background`;
     bg.style.backgroundImage = `url("${url}")`;
+    bg.classList.add("has-img");           /* 遮罩仅背景图模式生效，色晕模式不加罩保持通透 */
     bg.classList.remove("hidden");
-  } else { bg.classList.add("hidden"); }
+  } else {
+    bg.style.backgroundImage = "";
+    bg.classList.remove("has-img", "hidden");   /* 无图也显示：常驻色晕让三档玻璃分层可感知 */
+  }
   bg.style.setProperty("--app-mask", `${(s.bg_mask ?? 35) / 100}`);
 }
 
