@@ -742,7 +742,7 @@ function renderTodo() {
 
   /* 三区块：还款置顶 */
   const sections = [];
-  const repay = o.cards.filter((c) => !c.bill_paid || c.next_due_days <= 7)
+  const repay = o.cards.filter((c) => c.card_type !== "debit" && (!c.bill_paid || c.next_due_days <= 7))
     .sort((a, b) => a.next_due_days - b.next_due_days);
   const repayDone = o.cards.filter((c) => c.bill_paid && c.next_due_days <= 7).length;
   sections.push(`
@@ -753,7 +753,7 @@ function renderTodo() {
     </div>`);
 
   /* 本期已还：可撤销（勾选后本周期静默，撤销后恢复提醒） */
-  const doneCards = o.cards.filter((c) => c.bill_paid);
+  const doneCards = o.cards.filter((c) => c.card_type !== "debit" && c.bill_paid);
   sections.push(`
     <div class="todo-section">
       <div class="todo-title"><span>本期已还</span>
