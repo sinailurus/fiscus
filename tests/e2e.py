@@ -161,10 +161,30 @@ with sync_playwright() as p:
     prev_ym = (_dt.date(today.year, today.month, 1) - _dt.timedelta(days=1)).strftime("%Y-%m")
     pg.locator('.tab-item[data-tab="bills"]').click()
     pg.wait_for_timeout(900)
-    check("账单页月份标签", today.strftime("%Y年%m月") in pg.inner_text("#bill-month-label"),
+    check("账单页月份标签", today.strftime("%Y-%m") in pg.inner_text("#bill-month-label")
+          or today.strftime("%Y年%m月") in pg.inner_text("#bill-month-label"),
           pg.inner_text("#bill-month-label"))
     sumtxt = pg.inner_text("#bill-sum")
     check("账单汇总三格", "本期应还" in sumtxt and "已还" in sumtxt and "未还" in sumtxt)
+    # 月底日期敏感（day-boundary）：还款日在今天之前的卡，新录账单周期已滚到下月。
+    # 当月汇总对不上时探下月，找到后点下月按钮对齐 UI 再断言。
+    def month_total(m):
+        return pg.evaluate(f"fetch('/api/bills?month={m}').then(r => r.json()).then(j => j.summary.total)")
+    def goto_month(label_sel, prev_sel, next_sel, target_ym):
+        """把带切月按钮的视图（账单/月历）对齐到目标月，label 形如 2026年12月"""
+        t = target_ym.replace("-", "年") + "月"
+        for _ in range(4):
+            cur = pg.inner_text(label_sel)
+            if t in cur:
+                return True
+            pg.click(next_sel if cur < t else prev_sel)
+            pg.wait_for_timeout(600)
+        return False
+    if month_total(ym) != 2400:
+        nxt = (_dt.date(today.year + (today.month == 12), today.month % 12 + 1, 1)).strftime("%Y-%m")
+        if month_total(nxt) == 2400:
+            ym = nxt
+    goto_month("#bill-month-label", "#bill-prev", "#bill-next", ym)
     api_rows = pg.evaluate(f"fetch('/api/bills?month={ym}').then(r => r.json())")
     check("汇总金额正确(已还卡)", api_rows["summary"]["total"] == 2400
           and api_rows["summary"]["paid"] == 2400, str(api_rows["summary"]))
@@ -205,13 +225,11 @@ with sync_playwright() as p:
     check("待办页逾期红徽章", pg.locator('.todo-item', has_text="已过期").count() >= 1)
     pg.locator('.tab-item[data-tab="bills"]').click()
     pg.wait_for_timeout(600)
-    # 切到上月看行渲染
-    pg.click("#bill-prev")
-    pg.wait_for_timeout(700)
+    # 切到补录月（day-boundary 下可能是上月也可能隔两月）看行渲染
+    goto_month("#bill-month-label", "#bill-prev", "#bill-next", prev_ym)
     prev_badges = pg.locator("#bills-list .badge").all_inner_texts()
     check("上月视图含补录徽章", "逾期" in prev_badges, str(prev_badges))
-    pg.click("#bill-next")
-    pg.wait_for_timeout(600)
+    goto_month("#bill-month-label", "#bill-prev", "#bill-next", ym)
 
     # ---------- 待办月历（1.2.0：日期条 ↔ 月历双视图 + 点天打卡） ----------
     pg.locator('.tab-item[data-tab="todo"]').click()
@@ -224,6 +242,7 @@ with sync_playwright() as p:
           and not pg.is_visible("#todo-datebar-wrap"))
     cells = pg.locator("#mcal-grid .cell").count()
     check("月历格子数", cells >= 28, f"cells={cells}")
+    goto_month("#mcal-title", "#mcal-prev", "#mcal-next", ym)   # 月历对齐到账单实际周期月
     marks = pg.locator("#mcal-grid .mk").count()
     check("月历还款标记", marks >= 1, f"marks={marks}")
     legend = pg.inner_text(".mcal-legend")
