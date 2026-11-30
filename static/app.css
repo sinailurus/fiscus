@@ -320,12 +320,12 @@ body[data-skin="glassplus"] :is(.modal, .card-detail, .login-card, .info-card,
 body[data-skin="glassplus"] :is(.input, .color-picker, textarea) {
   background: color-mix(in srgb, var(--card) 88%, transparent);
 }
-/* ---- A 实色 / B 点缀玻璃（照抄 SubDeck 1.7.0 定稿）：深色模式统一玻璃质感按通透度分级 ----
- * 修复与 SubDeck 相同的问题：深色下这两档卡片实色死板黑成一团。
- * 配方分级：A 实色 .82+blur8（最稳）/ B 点缀 .58+blur12；背景层同步收敛让玻璃有东西可透。 */
-[data-theme="dark"] body[data-skin="solid"] :is(.modal, .card-detail, .login-card, .info-card,
-.quick-actions, .todo-item, .wallet-info-panel,
-.panel, .mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle) {
+/* ---------- 三档界面皮肤（A 实色 / B 点缀玻璃）· 整段复制自 SubDeck static/app.css ----------
+ * 原文来自 SubDeck「深色模式三档统一玻璃质感」区段，配方值一字未改；
+ * 仅在 :is() 名单末尾追加 Fiscus 特有容器（SubDeck 无对应模块，沿用同配方）。 */
+[data-theme="dark"] body[data-skin="solid"] :is(.panel, .stat-card, .settings-nav, .modal, .login-card, .sub-card,
+.card-row, .card-detail, .info-card, .quick-actions, .todo-item, .wallet-info-panel,
+.mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle, .summary-bar, .date-strip) {
   background: rgba(16, 26, 42, .82);
   backdrop-filter: blur(8px) saturate(1.2);
   -webkit-backdrop-filter: blur(8px) saturate(1.2);
@@ -333,9 +333,9 @@ body[data-skin="glassplus"] :is(.input, .color-picker, textarea) {
   text-shadow: 0 1px 2px rgba(0, 0, 0, .4);
   border-color: color-mix(in srgb, var(--line) 40%, transparent);
 }
-[data-theme="dark"] body[data-skin="glass"] :is(.modal, .card-detail, .login-card, .info-card,
-.quick-actions, .todo-item, .wallet-info-panel,
-.panel, .mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle) {
+[data-theme="dark"] body[data-skin="glass"] :is(.panel, .stat-card, .settings-nav, .modal, .login-card, .sub-card,
+.card-row, .card-detail, .info-card, .quick-actions, .todo-item, .wallet-info-panel,
+.mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle, .summary-bar, .date-strip) {
   background: rgba(16, 26, 42, .58);
   backdrop-filter: blur(12px) saturate(1.3);
   -webkit-backdrop-filter: blur(12px) saturate(1.3);
