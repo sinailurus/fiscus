@@ -3,6 +3,7 @@
   --accent: #4F6EF7;
   --accent-weak: rgba(79, 110, 247, .12);
   --bg: #F5F6FA;
+  --bg-mask-rgb: 244, 246, 251; /* 背景图遮罩颜色（浅色主题：白雾） */
   --panel: #FFFFFF;
   --panel-2: #FBFBFE;
   --card: #FFFFFF;
@@ -19,6 +20,7 @@
 }
 [data-theme="dark"] {
   --bg: #14161C;
+  --bg-mask-rgb: 20, 22, 29;    /* 深色主题遮罩：黑雾 */
   --panel: #1D2029;
   --panel-2: #22252F;
   --card: #1D2029;
@@ -266,20 +268,25 @@ a { color: var(--accent); text-decoration: none; }
 
 /* ============ 主框架 ============ */
 .app { min-height: 100vh; }
+/* 外观背景层（照抄 SubDeck #bg-layer 结构）：皮肤色晕 / 自定义背景图 */
 .app-bg {
-  /* 常驻色晕底（照抄 SubDeck #bg-layer）：无背景图时玻璃也有东西可透，三档分层才可感知 */
-  position: fixed; inset: 0; z-index: 0;
+  position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
     radial-gradient(620px 420px at 10% -6%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
     radial-gradient(700px 520px at 106% 16%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 72%),
     radial-gradient(560px 420px at 50% 116%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 74%);
+}
+body[data-skin="solid"] .app-bg { opacity: .6; }   /* A 实色：背景保留但收敛（深色卡片为玻璃，需要背景透出） */
+body[data-skin="glass"] .app-bg { opacity: .72; }  /* B 点缀玻璃：柔和色晕 */
+body[data-skin="glassplus"] .app-bg { opacity: 1; } /* C 重度玻璃：色晕全开 */
+/* 自定义背景图模式：JS 切换 .has-bg-img 并注入背景 URL；遮罩浓度走 --bg-mask-a */
+.app-bg.has-bg-img {
+  background-image:
+    linear-gradient(rgba(var(--bg-mask-rgb), var(--bg-mask-a, .35)), rgba(var(--bg-mask-rgb), var(--bg-mask-a, .35))),
+    var(--bg-img);
   background-size: cover; background-position: center;
+  opacity: 1;
 }
-
-.app-bg.has-img::after {
-  content: ""; position: absolute; inset: 0; background: rgba(245, 246, 250, var(--app-mask, .35));
-}
-[data-theme="dark"] .app-bg.has-img::after { background: rgba(20, 22, 28, var(--app-mask, .45)); }
 /* 实色风格下背景图编辑区禁用（照抄 SubDeck 1.7.0 保留行为）：编辑器淡化禁点 */
 .form-row.bg-disabled .bg-editor { opacity: .55; pointer-events: none; }
 .form-row.bg-disabled .preset-row { pointer-events: none; }
@@ -310,21 +317,12 @@ body[data-skin="glassplus"] :is(.modal, .card-detail, .login-card, .info-card,
   box-shadow: 0 10px 28px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .32);
   text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
-/* 顶栏例外：sticky 长条只留顶缘高光，不做整条投影（视觉上与内容层脱节） */
-[data-theme="dark"] body[data-skin="glassplus"] .topbar {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32);
-}
 body[data-skin="glassplus"] :is(.input, .color-picker, textarea) {
   background: color-mix(in srgb, var(--card) 88%, transparent);
 }
 /* ---- A 实色 / B 点缀玻璃（照抄 SubDeck 1.7.0 定稿）：深色模式统一玻璃质感按通透度分级 ----
  * 修复与 SubDeck 相同的问题：深色下这两档卡片实色死板黑成一团。
  * 配方分级：A 实色 .82+blur8（最稳）/ B 点缀 .58+blur12；背景层同步收敛让玻璃有东西可透。 */
-/* 背景层分档（照抄 SubDeck #bg-layer）：A 实色 .6 / B 点缀 .72 / C 重度 1；背景图模式恒为全显 */
-body[data-skin="solid"] .app-bg { opacity: .6; }
-body[data-skin="glass"] .app-bg { opacity: .72; }
-body[data-skin="glassplus"] .app-bg { opacity: 1; }
-.app-bg.has-img { opacity: 1; }
 [data-theme="dark"] body[data-skin="solid"] :is(.modal, .card-detail, .login-card, .info-card,
 .quick-actions, .todo-item, .wallet-info-panel,
 .panel, .mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle) {
@@ -345,23 +343,6 @@ body[data-skin="glassplus"] .app-bg { opacity: 1; }
   text-shadow: 0 1px 2px rgba(0, 0, 0, .42);
   border-color: color-mix(in srgb, var(--line) 30%, transparent);
 }
-/* 顶栏例外（同 C 档）：可见层是 ::before 拉满视口宽，玻璃配方落 ::before；文字投影留 .topbar */
-[data-theme="dark"] body[data-skin="solid"] .topbar::before {
-  background: rgba(16, 26, 42, .82);
-  backdrop-filter: blur(8px) saturate(1.2); -webkit-backdrop-filter: blur(8px) saturate(1.2);
-  border-bottom-color: color-mix(in srgb, var(--line) 40%, transparent);
-}
-[data-theme="dark"] body[data-skin="glass"] .topbar::before {
-  background: rgba(16, 26, 42, .58);
-  backdrop-filter: blur(12px) saturate(1.3); -webkit-backdrop-filter: blur(12px) saturate(1.3);
-  border-bottom-color: color-mix(in srgb, var(--line) 30%, transparent);
-}
-[data-theme="dark"] body[data-skin="solid"] .topbar { text-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
-[data-theme="dark"] body[data-skin="glass"] .topbar { text-shadow: 0 1px 2px rgba(0, 0, 0, .42); }
-.app-bg::after {
-  content: ""; position: absolute; inset: 0; background: rgba(245, 246, 250, var(--app-mask, .35));
-}
-[data-theme="dark"] .app-bg::after { background: rgba(20, 22, 28, var(--app-mask, .45)); }
 .app-main {
   position: relative; z-index: 1; max-width: 1060px; margin: 0 auto;
   padding: 14px 16px calc(var(--tabbar-h) + 24px);

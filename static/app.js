@@ -68,14 +68,13 @@ function applyBrand() {
   if (s.bg_image) {
     const url = s.bg_image.startsWith("preset:")
       ? `/assets/bg/${s.bg_image.split(":")[1]}.jpg` : `/api/brand/background`;
-    bg.style.backgroundImage = `url("${url}")`;
-    bg.classList.add("has-img");           /* 遮罩仅背景图模式生效，色晕模式不加罩保持通透 */
-    bg.classList.remove("hidden");
+    bg.style.setProperty("--bg-img", `url("${url}")`);
+    bg.classList.add("has-bg-img");
   } else {
-    bg.style.backgroundImage = "";
-    bg.classList.remove("has-img", "hidden");   /* 无图也显示：常驻色晕让三档玻璃分层可感知 */
+    bg.style.removeProperty("--bg-img");
+    bg.classList.remove("has-bg-img");
   }
-  bg.style.setProperty("--app-mask", `${(s.bg_mask ?? 35) / 100}`);
+  bg.style.setProperty("--bg-mask-a", (s.bg_mask ?? 35) / 100);
 }
 
 /* ---------------------------------------------------------------- 登录 */
@@ -1524,7 +1523,7 @@ $("#set-bg-mask")?.addEventListener("input", () => {
   /* 拖动过程只做本地预览，松手（change）才落库 */
   const v = +$("#set-bg-mask").value;
   $("#set-bg-mask-value").textContent = `${v}%`;
-  $("#app-bg")?.style.setProperty("--app-mask", `${v / 100}`);
+  $("#app-bg")?.style.setProperty("--bg-mask-a", v / 100);
 });
 $("#set-todo-badge")?.addEventListener("change", async () => {
   await saveAppearance({ show_todo_badge: $("#set-todo-badge").checked },
