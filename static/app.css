@@ -322,15 +322,16 @@ body[data-skin="glassplus"] :is(.input, .color-picker, textarea) {
 /* ---- A 实色 / B 点缀玻璃（照抄 SubDeck 1.7.0 定稿）：深色模式统一玻璃质感按通透度分级 ----
  * 修复与 SubDeck 相同的问题：深色下这两档卡片实色死板黑成一团。
  * 配方分级：A 实色 .82+blur8（最稳）/ B 点缀 .58+blur12；背景层同步收敛让玻璃有东西可透。 */
-body[data-skin="solid"] .app-bg.has-img { opacity: .6; }    /* A 实色：背景图收敛（深色卡片为玻璃，需要背景透出） */
-body[data-skin="glass"] .app-bg.has-img { opacity: .72; }   /* B 点缀玻璃：背景图柔和 */
-body[data-skin="glassplus"] .app-bg { opacity: 1; }         /* C 重度玻璃：全开（色晕与背景图） */
+/* 背景层三档全显：深色下卡片均为玻璃，都需背景透出；档位区分靠卡片材质 */
+body[data-skin="solid"] .app-bg.has-img { opacity: 1; }
+body[data-skin="glass"] .app-bg.has-img { opacity: 1; }
+body[data-skin="glassplus"] .app-bg { opacity: 1; }
 [data-theme="dark"] body[data-skin="solid"] :is(.modal, .card-detail, .login-card, .info-card,
 .quick-actions, .todo-item, .wallet-info-panel,
 .panel, .mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle) {
-  background: rgba(16, 26, 42, .82);
-  backdrop-filter: blur(8px) saturate(1.2);
-  -webkit-backdrop-filter: blur(8px) saturate(1.2);
+  background: rgba(16, 26, 42, .70);
+  backdrop-filter: blur(10px) saturate(1.25);
+  -webkit-backdrop-filter: blur(10px) saturate(1.25);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .28);
   text-shadow: 0 1px 2px rgba(0, 0, 0, .4);
   border-color: color-mix(in srgb, var(--line) 40%, transparent);
@@ -347,8 +348,8 @@ body[data-skin="glassplus"] .app-bg { opacity: 1; }         /* C 重度玻璃：
 }
 /* 顶栏例外（同 C 档）：可见层是 ::before 拉满视口宽，玻璃配方落 ::before；文字投影留 .topbar */
 [data-theme="dark"] body[data-skin="solid"] .topbar::before {
-  background: rgba(16, 26, 42, .82);
-  backdrop-filter: blur(8px) saturate(1.2); -webkit-backdrop-filter: blur(8px) saturate(1.2);
+  background: rgba(16, 26, 42, .70);
+  backdrop-filter: blur(10px) saturate(1.25); -webkit-backdrop-filter: blur(10px) saturate(1.25);
   border-bottom-color: color-mix(in srgb, var(--line) 40%, transparent);
 }
 [data-theme="dark"] body[data-skin="glass"] .topbar::before {
@@ -362,9 +363,6 @@ body[data-skin="glassplus"] .app-bg { opacity: 1; }         /* C 重度玻璃：
   content: ""; position: absolute; inset: 0; background: rgba(245, 246, 250, var(--app-mask, .35));
 }
 [data-theme="dark"] .app-bg::after { background: rgba(20, 22, 28, var(--app-mask, .45)); }
-/* 实色风格下背景图编辑区禁用（照抄 SubDeck）：编辑器淡化禁点，避免调整静默失效 */
-.form-row.bg-disabled .bg-editor { opacity: .55; pointer-events: none; }
-.form-row.bg-disabled .preset-row { pointer-events: none; }
 .app-main {
   position: relative; z-index: 1; max-width: 1060px; margin: 0 auto;
   padding: 14px 16px calc(var(--tabbar-h) + 24px);
