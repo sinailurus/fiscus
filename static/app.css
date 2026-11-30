@@ -328,7 +328,7 @@ body[data-skin="glassplus"] .app-bg { opacity: 1; }
 [data-theme="dark"] body[data-skin="solid"] :is(.modal, .card-detail, .login-card, .info-card,
 .quick-actions, .todo-item, .wallet-info-panel,
 .panel, .mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle) {
-  background: rgba(16, 26, 42, .78);
+  background: rgba(16, 26, 42, .82);
   backdrop-filter: blur(8px) saturate(1.2);
   -webkit-backdrop-filter: blur(8px) saturate(1.2);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .28);
@@ -347,7 +347,7 @@ body[data-skin="glassplus"] .app-bg { opacity: 1; }
 }
 /* 顶栏例外（同 C 档）：可见层是 ::before 拉满视口宽，玻璃配方落 ::before；文字投影留 .topbar */
 [data-theme="dark"] body[data-skin="solid"] .topbar::before {
-  background: rgba(16, 26, 42, .78);
+  background: rgba(16, 26, 42, .82);
   backdrop-filter: blur(8px) saturate(1.2); -webkit-backdrop-filter: blur(8px) saturate(1.2);
   border-bottom-color: color-mix(in srgb, var(--line) 40%, transparent);
 }
