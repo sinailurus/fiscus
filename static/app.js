@@ -1511,6 +1511,19 @@ function fillSettings() {
   $("#set-smtp-user").value = s.smtp_user || "";
   $("#set-smtp-pass").value = s.smtp_pass || "";
   $("#about-version").textContent = `v${state.me?.version || ""}`;
+
+/* 关于页背景图自检：显示设置值与实际加载结果，便于远程排查 */
+(function bgSelfCheck() {
+  const el = document.getElementById("about-bg-status");
+  if (!el) return;
+  const s = state.settings || {};
+  if (!s.bg_image) { el.textContent = "背景图：未设置（界面风格差异需要背景图作为载体）"; return; }
+  const url = s.bg_image.startsWith("preset:") ? `/assets/bg/${s.bg_image.slice(7)}.jpg` : "/api/brand/background";
+  const probe = new Image();
+  probe.onload = () => { el.textContent = `背景图：${s.bg_image}（加载正常）`; };
+  probe.onerror = () => { el.textContent = `背景图：${s.bg_image}（加载失败，请截图告知开发者）`; };
+  probe.src = url;
+})();
 }
 /* 外观面板即改即存事件（背景预设/关闭/遮罩/主题色/应用名/界面风格/登录页文案） */
 $("#bg-presets")?.addEventListener("click", (e) => {
