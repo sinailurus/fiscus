@@ -293,30 +293,49 @@ body[data-skin="glassplus"] .app-bg { opacity: 1; } /* C 重度玻璃：色晕�
 
 /* ---- 界面风格三档（对齐 SubDeck）：实色 / 点缀玻璃 / 重度玻璃 ---- */
 /* 全局光晕已移除：宽视口下 radial 色晕会在顶栏下方形成断层亮带（SubDeck 无全局光晕） */
-/* C 重度玻璃（实验）：大面板半透明毛玻璃，透出色晕/背景图 */
-body[data-skin="glassplus"] {
-  --panel: color-mix(in srgb, var(--card) 74%, transparent);
-  --panel-2: color-mix(in srgb, var(--card) 62%, transparent);
-}
-/* 深色玻璃底按定稿配方换蓝黑基色，次级面板再透一档保持层级 */
-[data-theme="dark"] body[data-skin="glassplus"] {
-  --panel: rgba(16, 26, 42, .42);
-  --panel-2: rgba(16, 26, 42, .30);
-}
-body[data-skin="glassplus"] :is(.modal, .card-detail, .login-card, .info-card,
-.quick-actions, .todo-item, .wallet-info-panel, .topbar,
-.mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle) {
+/* ---------- C 重度玻璃 · 整段复制自 SubDeck static/app.css「C 重度玻璃（glassplus）」区段 ----------
+ * 原文配方一字未改；仅在 :is() 名单末尾追加 Fiscus 特有容器（SubDeck 无对应模块）。 */
+body[data-skin="glassplus"] :is(.panel, .stat-card, .login-card, .modal, .settings-nav,
+.card-detail, .info-card, .quick-actions, .todo-item, .wallet-info-panel, .topbar,
+.mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle, .summary-bar, .date-strip) {
+  background: color-mix(in srgb, var(--card) 74%, transparent);
   backdrop-filter: blur(14px) saturate(1.35);
   -webkit-backdrop-filter: blur(14px) saturate(1.35);
-  border-color: color-mix(in srgb, var(--line) 55%, transparent);
 }
-/* 玻璃质感三细节（定稿配方）：顶缘内高光 + 轻拟物投影 + 白字轻投影保对比 */
-[data-theme="dark"] body[data-skin="glassplus"] :is(.modal, .card-detail, .login-card, .info-card,
-.quick-actions, .todo-item, .wallet-info-panel,
-.panel, .mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle) {
+[data-theme="dark"] body[data-skin="glassplus"] :is(.panel, .stat-card, .login-card, .modal, .settings-nav,
+.card-detail, .info-card, .quick-actions, .todo-item, .wallet-info-panel,
+.mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle, .summary-bar, .date-strip) {
+  background: rgba(16, 26, 42, .42);
+}
+body[data-skin="glassplus"] :is(.panel, .stat-card, .login-card, .modal, .settings-nav,
+.card-detail, .info-card, .quick-actions, .todo-item, .wallet-info-panel,
+.mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle, .summary-bar, .date-strip) {
+  border-color: color-mix(in srgb, var(--line) 22%, transparent);
+}
+[data-theme="dark"] body[data-skin="glassplus"] :is(.panel, .stat-card, .login-card, .modal, .settings-nav,
+.card-detail, .info-card, .quick-actions, .todo-item, .wallet-info-panel,
+.mcal, .bill-sum, .bill-row, .bill-hist, .day-item, .h-toggle, .summary-bar, .date-strip) {
   box-shadow: 0 10px 28px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .32);
   text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
 }
+/* C 档下列表卡片行与大卡片同材质（对应 SubDeck .sub-card 规则） */
+body[data-skin="glassplus"] .card-row {
+  background: color-mix(in srgb, var(--card) 74%, transparent);
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  border-color: color-mix(in srgb, var(--line) 22%, transparent);
+}
+[data-theme="dark"] body[data-skin="glassplus"] .card-row {
+  background: rgba(16, 26, 42, .42);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .32);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+}
+/* C 档下表单控件微透，保持文字可读 */
+body[data-skin="glassplus"] :is(.modal .input, .modal select, .modal textarea) {
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+}
+/* C 档下分段控件底与卡片同透 */
+body[data-skin="glassplus"] .seg-btn.active { background: color-mix(in srgb, var(--card) 92%, transparent); }
 body[data-skin="glassplus"] :is(.input, .color-picker, textarea) {
   background: color-mix(in srgb, var(--card) 88%, transparent);
 }
