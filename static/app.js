@@ -1491,6 +1491,14 @@ function fillSettings() {
   $("#set-login-welcome").value = s.login_welcome || "";
   renderLoginControls(s);
   document.querySelectorAll('input[name="set-skin"]').forEach((r) => r.checked = r.value === (s.skin || "glass"));
+  /* 实色风格下背景图编辑区禁用 + 提示（照抄 SubDeck 1.7.0） */
+  const solidSkin = (s.skin || "glass") === "solid";
+  const bgRow = $("#bg-image-row");
+  if (bgRow) {
+    bgRow.classList.toggle("bg-disabled", solidSkin);
+    const solidNote = $("#bg-solid-note");
+    if (solidNote) solidNote.hidden = !solidSkin;
+  }
   if (state.me?.logged_in) updateBackupRollback();
   renderBankNameRows(bankNameMap());
   $("#set-todo-badge").checked = s.show_todo_badge !== false;
