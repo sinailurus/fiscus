@@ -23,13 +23,13 @@ cp .env.example .env    # 修改 AUTH_PASSWORD
 docker compose up -d
 ```
 
-镜像发布在 Docker Hub：`docker.io/sinailurus/fiscus`（CI 随 push 与 tag 自动构建 amd64 / arm64 双架构）。不用 Compose 的场景可直拉：
+镜像发布在 Docker Hub：`sinailurus/fiscus`（CI 随 push 与 tag 自动构建 amd64 / arm64 双架构）。不用 Compose 的场景可直拉：
 
 ```bash
 docker run -d --name fiscus -p 8310:8310 \
   -e AUTH_PASSWORD=你的密码 \
   -v ./data:/app/data \
-  docker.io/sinailurus/fiscus:latest
+  sinailurus/fiscus:latest
 ```
 
 默认端口 8310，数据目录 `./data`。
