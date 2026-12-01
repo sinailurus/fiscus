@@ -2,6 +2,12 @@
 
 All notable changes to Fiscus are documented in this file.
 
+## [1.2.5-beta.2] - 2026-12-01
+
+### Changed
+
+- 镜像发布渠道从 GHCR 迁移至 Docker Hub：`docker.io/sinailurus/fiscus`，部署文档与 Compose 配置同步更新
+
 ## [1.2.5-beta.1] - 2026-12-01
 
 ### Fixed

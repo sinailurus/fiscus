@@ -7,7 +7,7 @@
 
 services:
   fiscus:
-    image: ghcr.io/sinailurus/fiscus:latest            # CI 自动构建的 GHCR 镜像
+    image: docker.io/sinailurus/fiscus:latest          # CI 自动构建的 Docker Hub 镜像
     user: "0:0"                                          # 修权限必需，勿删（服务进程自动降权运行）
     # build: .                                          # ← 本地构建时启用
     container_name: fiscus
