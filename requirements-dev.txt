@@ -1,0 +1,3 @@
+# 单测专用依赖（CI unit-tests 与本地跑 tests/ 用）；运行时不需要，镜像与安装包不装
+-r requirements.txt
+pillow>=10
