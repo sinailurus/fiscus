@@ -4,13 +4,16 @@
 前置：测试服务已运行在 127.0.0.1:8901（AUTH_PASSWORD=test123，干净数据目录）。
 覆盖：登录 / 建卡 / 记金额 / 标记已还 / 双视图 / 待办页打卡 / 聚焦详情 / 设置页。
 """
+import os
+import re
 import sys
 import time
 
 from playwright.sync_api import sync_playwright
 
-BASE = "http://127.0.0.1:8901"
-SHOT = "/home/z/my-project/fiscus/tests/"
+# CI 与本地共用：可用环境变量覆盖（E2E_BASE / E2E_SHOT_DIR）
+BASE = os.environ.get("E2E_BASE", "http://127.0.0.1:8901")
+SHOT = os.environ.get("E2E_SHOT_DIR", "tests/")
 
 results = []
 
@@ -70,8 +73,9 @@ with sync_playwright() as p:
     check("三张卡都在列表", rows == 3, f"rows={rows}")
     pg.screenshot(path=SHOT + "02_mobile_list.png")
 
-    # 列表视图 → 点第一张卡进聚焦详情
-    pg.locator(".card-row").first.click()
+    # 列表视图 → 记账目标固定为邮储卡：列表按最近还款日排序，月初邮储卡（还款日 1 号）
+    # 会滚到下期排到末尾，「第一张」随日期漂移，按名字定位才口径稳定
+    pg.locator(".card-row", has_text="邮储卡").first.click()
     pg.wait_for_selector("#card-detail:not(.hidden)", timeout=5000)
     check("聚焦详情打开", pg.is_visible("#card-detail"))
     pg.screenshot(path=SHOT + "03_mobile_detail.png")
@@ -161,9 +165,9 @@ with sync_playwright() as p:
     prev_ym = (_dt.date(today.year, today.month, 1) - _dt.timedelta(days=1)).strftime("%Y-%m")
     pg.locator('.tab-item[data-tab="bills"]').click()
     pg.wait_for_timeout(900)
-    check("账单页月份标签", today.strftime("%Y-%m") in pg.inner_text("#bill-month-label")
-          or today.strftime("%Y年%m月") in pg.inner_text("#bill-month-label"),
-          pg.inner_text("#bill-month-label"))
+    lbl = pg.inner_text("#bill-month-label")
+    check("账单页月份标签", today.strftime("%Y年") + f"{today.month}月" in lbl
+          or today.strftime("%Y年%m月") in lbl, lbl)
     sumtxt = pg.inner_text("#bill-sum")
     check("账单汇总三格", "本期应还" in sumtxt and "已还" in sumtxt and "未还" in sumtxt)
     # 月底日期敏感（day-boundary）：还款日在今天之前的卡，新录账单周期已滚到下月。
@@ -171,14 +175,27 @@ with sync_playwright() as p:
     def month_total(m):
         return pg.evaluate(f"fetch('/api/bills?month={m}').then(r => r.json()).then(j => j.summary.total)")
     def goto_month(label_sel, prev_sel, next_sel, target_ym):
-        """把带切月按钮的视图（账单/月历）对齐到目标月，label 形如 2026年12月"""
-        t = target_ym.replace("-", "年") + "月"
-        for _ in range(4):
-            cur = pg.inner_text(label_sel)
-            if t in cur:
+        """把带切月按钮的视图（账单/月历）对齐到目标月。
+
+        UI 标签形如 2026年12月 / 2027年1月（月不补零），按数值比较；
+        每次点击后等标签真实变化再继续，避免固定等待下连点越过目标月。
+        """
+        ty, tm = (int(x) for x in target_ym.split("-"))
+        for _ in range(6):
+            m = re.search(r"(\d{4})\s*年\s*(\d{1,2})\s*月", pg.inner_text(label_sel))
+            if m and (int(m.group(1)), int(m.group(2))) == (ty, tm):
                 return True
-            pg.click(next_sel if cur < t else prev_sel)
-            pg.wait_for_timeout(600)
+            cur = (int(m.group(1)), int(m.group(2))) if m else None
+            pg.click(next_sel if (cur is None or cur < (ty, tm)) else prev_sel)
+            try:
+                pg.wait_for_function(
+                    "([sel, y, mo]) => { const e = document.querySelector(sel);"
+                    " if (!e) return false; const w = e.innerText.match(/(\\d{4})\\s*年\\s*(\\d{1,2})\\s*月/);"
+                    " return !!w && (+w[1] !== y || +w[2] !== mo); }",
+                    arg=[label_sel, cur[0] if cur else -1, cur[1] if cur else -1],
+                    timeout=5000)
+            except Exception:
+                pass
         return False
     if month_total(ym) != 2400:
         nxt = (_dt.date(today.year + (today.month == 12), today.month % 12 + 1, 1)).strftime("%Y-%m")
@@ -191,6 +208,13 @@ with sync_playwright() as p:
     mk_card = next((r for r in api_rows["cards"] if r["name"] == "招行白金卡"), None)
     check("未录卡 has_bill=false", mk_card and not mk_card["has_bill"],
           str(mk_card and mk_card["name"]))
+    try:
+        pg.wait_for_function("""() => {
+          const t = [...document.querySelectorAll('#bills-list .badge')].map(e => e.innerText);
+          return t.some(x => x.includes('已还')) && t.some(x => x.includes('未录'));
+        }""", timeout=8000)
+    except Exception:
+        pass
     badges = pg.locator("#bills-list .badge").all_inner_texts()
     check("徽章状态分布", "已还" in badges and "未录" in badges, str(badges))
     # 单卡历史展开（点已还徽章的行：建行卡有一期）
@@ -227,6 +251,13 @@ with sync_playwright() as p:
     pg.wait_for_timeout(600)
     # 切到补录月（day-boundary 下可能是上月也可能隔两月）看行渲染
     goto_month("#bill-month-label", "#bill-prev", "#bill-next", prev_ym)
+    try:
+        pg.wait_for_function("""() => {
+          const t = [...document.querySelectorAll('#bills-list .badge')].map(e => e.innerText);
+          return t.some(x => x.includes('逾期'));
+        }""", timeout=8000)
+    except Exception:
+        pass
     prev_badges = pg.locator("#bills-list .badge").all_inner_texts()
     check("上月视图含补录徽章", "逾期" in prev_badges, str(prev_badges))
     goto_month("#bill-month-label", "#bill-prev", "#bill-next", ym)
