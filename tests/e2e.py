@@ -101,20 +101,22 @@ with sync_playwright() as p:
           f"got={pg.input_value('#f-name')!r}")
     check("编辑弹窗标题正确", "编辑" in pg.inner_text("#card-modal-title"))
     check("编辑表单含银行 Logo 上传", pg.is_visible("#card-modal .file-btn") and pg.locator("#f-bank-logo").count() == 1)
-    # 编辑弹窗删除按钮 → 应用内二次确认（1.2.1：原浏览器原生 confirm 已替换）
+    # 编辑弹窗删除按钮 → 删除立即生效 + 撤销条可恢复（v1.2.6-beta.1）
     n_before = pg.evaluate("fetch('/api/overview').then(r => r.json()).then(j => j.cards.length)")
+    card_name = pg.input_value("#f-name")
     pg.click("#btn-card-delete")
-    pg.wait_for_timeout(400)
-    check("编辑弹窗删除弹确认", pg.is_visible("#confirm-mask")
-          and pg.input_value("#f-name") in pg.inner_text("#confirm-text"),
-          pg.inner_text("#confirm-text")[:36])
-    pg.click("#btn-confirm-cancel")
-    pg.wait_for_timeout(400)
-    check("编辑弹窗删除可取消", not pg.is_visible("#confirm-mask")
-          and pg.is_visible("#card-modal")
-          and pg.evaluate("fetch('/api/overview').then(r => r.json()).then(j => j.cards.length)") == n_before)
-    pg.click("#btn-card-modal-close")
-    pg.wait_for_timeout(300)
+    pg.wait_for_timeout(500)
+    check("编辑弹窗删除直接生效", pg.evaluate(
+        "fetch('/api/overview').then(r => r.json()).then(j => j.cards.length)") == n_before - 1)
+    check("删除后弹窗已关", not pg.is_visible("#card-modal"))
+    check("撤销条出现且含卡名", pg.is_visible("#undo-bar")
+          and card_name in pg.inner_text("#undo-text"),
+          pg.inner_text("#undo-text")[:30])
+    pg.click("#btn-undo")
+    pg.wait_for_timeout(700)
+    check("撤销后卡片恢复", pg.evaluate(
+        "fetch('/api/overview').then(r => r.json()).then(j => j.cards.length)") == n_before)
+    check("撤销条已收起", not pg.is_visible("#undo-bar"))
     pg.locator(".card-row").first.click()
     pg.wait_for_selector("#card-detail:not(.hidden)", timeout=5000)
     pg.click("#btn-detail-close")
@@ -466,24 +468,17 @@ with sync_playwright() as p:
     check("展开态编辑按钮进编辑弹窗", pg.input_value("#f-name") != "")
     pg.click("#btn-card-modal-close")
     pg.wait_for_timeout(300)
-    # 展开面板删除卡片（1.2.1：删除按钮 + 二次确认）
+    # 展开面板删除卡片（v1.2.6-beta.1：立即删除 + 撤销条；此处不撤销，验证删除落定）
     rows_before = pg.evaluate("fetch('/api/overview').then(r => r.json()).then(j => j.cards.length)")
     wip_name = pg.locator(".wallet-open .wip-title").inner_text()
     pg.click("#btn-wallet-del")
-    pg.wait_for_timeout(400)
-    check("删除弹二次确认窗", pg.is_visible("#confirm-mask")
-          and wip_name in pg.inner_text("#confirm-text"),
-          pg.inner_text("#confirm-text")[:36])
-    pg.click("#btn-confirm-cancel")
     pg.wait_for_timeout(500)
-    check("取消后卡片仍在", pg.evaluate(
-        "fetch('/api/overview').then(r => r.json()).then(j => j.cards.length)") == rows_before)
-    pg.click("#btn-wallet-del")
-    pg.wait_for_timeout(400)
-    pg.click("#btn-confirm-go")
-    pg.wait_for_timeout(1000)
-    rows_after = pg.evaluate("fetch('/api/overview').then(r => r.json()).then(j => j.cards.length)")
-    check("确认后卡片已删除", rows_after == rows_before - 1, f"{rows_before} -> {rows_after}")
+    check("卡包删除直接生效", pg.evaluate(
+        "fetch('/api/overview').then(r => r.json()).then(j => j.cards.length)") == rows_before - 1,
+        f"{rows_before} -> {rows_before - 1}")
+    check("卡包删除撤销条出现", pg.is_visible("#undo-bar")
+          and wip_name in pg.inner_text("#undo-text"),
+          pg.inner_text("#undo-text")[:30])
     check("删除后回到层叠视图", pg.locator(".wallet-info-panel").count() == 0
           and pg.locator(".wallet-card").count() >= 1)
     pg.locator(".wallet-card").first.click(position={"x": 100, "y": 20})
@@ -508,6 +503,41 @@ with sync_playwright() as p:
     pg.screenshot(path=SHOT + "06_mobile_settings.png")
     console_errs = [e for e in errors if "favicon" not in e.lower()]
     check("手机端无控制台错误", not console_errs, "; ".join(console_errs[:2]))
+    # ---- 撤销删除 API 闭环（v1.2.6-beta.1 软删 + restore） ----
+    # Playwright evaluate 只传单个 arg：多值用对象携带（(b,p)=> 签名会拿到 undefined）
+    api_post = ("(a) => fetch(a.p, {method: 'POST', headers: {'Content-Type': 'application/json'},"
+                " body: a.b ? JSON.stringify(a.b) : undefined})"
+                ".then(async r => [r.status, r.ok ? await r.json() : null])")
+    api_get = "(a) => fetch(a.p).then(async r => [r.status, r.ok ? await r.json() : null])"
+    api_del = "(a) => fetch(a.p, {method: 'DELETE'}).then(async r => [r.status, r.ok ? await r.json() : null])"
+    st, made = pg.evaluate(api_post, {"b": {"name": "撤销测试卡", "bank": "测试银行", "color": "#4F6EF7",
+                                            "bill_day": 5, "repay_day": 15, "lead_days": 3, "card_type": "credit"},
+                                      "p": "/api/cards"})
+    check("测试卡创建", st == 200 and made.get("id"), str(made)[:60])
+    tid = made["id"]
+    st, _ = pg.evaluate(api_post, {"b": {"period": "2026-12", "amount": 500, "due_date": "2026-12-05", "paid": 0},
+                                   "p": f"/api/cards/{tid}/bill"})
+    check("测试卡记账", st == 200, str(st))
+    st, _ = pg.evaluate(api_del, {"p": f"/api/cards/{tid}"})
+    st, _ = pg.evaluate(api_get, {"p": f"/api/cards/{tid}"})
+    check("已删卡单查 404", st == 404, str(st))
+    st, _ = pg.evaluate(api_post, {"b": {"period": "2026-12", "amount": 1, "due_date": "2026-12-05", "paid": 0},
+                                   "p": f"/api/cards/{tid}/bill"})
+    check("已删卡补账单 404", st == 404, str(st))
+    st, _ = pg.evaluate(api_del, {"p": f"/api/cards/{tid}"})
+    check("重复删除 404", st == 404, str(st))
+    st, _ = pg.evaluate(api_post, {"p": f"/api/cards/{tid}/restore"})
+    check("restore 恢复卡片", st == 200, str(st))
+    st, _ = pg.evaluate(api_get, {"p": f"/api/cards/{tid}"})
+    check("恢复后卡可查", st == 200, str(st))
+    st, bills = pg.evaluate(api_get, {"p": f"/api/cards/{tid}/bills"})
+    bills_n = len(bills) if isinstance(bills, list) else len(bills or {})
+    check("恢复后账单仍在", st == 200 and bills_n >= 1, f"bills={bills_n}")
+    st, _ = pg.evaluate(api_post, {"p": f"/api/cards/{tid}/restore"})
+    check("未删卡 restore 404", st == 404, str(st))
+    st, _ = pg.evaluate(api_del, {"p": f"/api/cards/{tid}"})
+    check("清理测试卡", st == 200, str(st))
+
     ctx.close()
 
     # ============ 桌面视口 ============

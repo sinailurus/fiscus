@@ -962,6 +962,38 @@ body[data-skin="glassplus"] .panel { backdrop-filter: blur(14px) saturate(1.35);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
+/* 撤销条（v1.2.6-beta.1）：删除后底部浮出，6 秒窗口内可一键恢复。
+   浮层必须保证可读：底用实色 var(--card)，暗色下用实色档配方（定稿 A 档
+   .82+blur8+顶缘内高光+文字投影），不随皮肤降到重度档 */
+#undo-bar {
+  position: fixed; z-index: 100; left: 50%; bottom: calc(var(--tabbar-h) + 24px);
+  transform: translateX(-50%); display: flex; align-items: center; gap: 14px;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--line);
+  padding: 10px 10px 10px 18px; border-radius: 12px; font-size: 13.5px; max-width: 86vw;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+#undo-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#btn-undo {
+  background: var(--primary-weak); color: var(--accent);
+  border: none; border-radius: 9px; padding: 6px 14px;
+  font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+#btn-undo:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+[data-theme="dark"] #undo-bar {
+  background: rgba(16, 26, 42, .82);
+  backdrop-filter: blur(8px) saturate(1.2);
+  -webkit-backdrop-filter: blur(8px) saturate(1.2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .28);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  border-color: color-mix(in srgb, var(--line) 40%, transparent);
+}
+[data-theme="dark"] #btn-undo {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 600;
+}
+
 /* ============ 底部 Tab（手机）/ 顶部导航（桌面，照抄 SubDeck topnav/bottom-nav） ============ */
 .tabbar {
   position: fixed; z-index: 30; inset: auto 0 0 0; height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));

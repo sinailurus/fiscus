@@ -22,7 +22,7 @@ from app import db as appdb  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures"
 DB = Path(TMP) / "fiscus.db"
-NEW_COLS = {'cards': ['bank_logo', 'report_combined', 'network', 'level', 'card_type']}
+NEW_COLS = {'cards': ['bank_logo', 'report_combined', 'network', 'level', 'card_type', 'deleted_at']}
 NEW_TABLES = []
 results = []
 

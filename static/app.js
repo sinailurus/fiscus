@@ -44,6 +44,30 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.classList.add("hidden"), 2400);
 }
 
+/* 撤销条（v1.2.6-beta.1）：删除后 6 秒内可一键恢复；重复删除以最后一条为准 */
+function showUndoBar(name, cardId) {
+  const bar = $("#undo-bar");
+  $("#undo-text").textContent = `已删除「${name}」`;
+  $("#btn-undo").textContent = "撤销";
+  showUndoBar._id = cardId;
+  bar.classList.remove("hidden");
+  clearTimeout(showUndoBar._tm);
+  showUndoBar._tm = setTimeout(() => bar.classList.add("hidden"), 6000);
+}
+
+$("#btn-undo")?.addEventListener("click", async () => {
+  const id = showUndoBar._id;
+  if (!id) return;
+  $("#undo-bar").classList.add("hidden");
+  showUndoBar._id = null;
+  try {
+    await api(`/api/cards/${id}/restore`, { method: "POST" });
+    toast("卡片已恢复");
+    await refreshOverview();
+    renderCards(); renderTodo();
+  } catch (ex) { toast("恢复失败：" + ex.message); }
+});
+
 /* ---------------------------------------------------------------- 主题与品牌 */
 function applyAccent(color) {
   const rootStyle = document.documentElement.style;
@@ -909,19 +933,15 @@ $("#btn-confirm-go")?.addEventListener("click", async () => {
   cb && await cb();
 });
 
-/* 删除卡片（详情页 / 卡包展开面板共用）：二次确认 → 删除 → 关闭视图刷新列表 */
+/* 删除卡片（详情页 / 编辑弹窗 / 卡包展开面板共用）：删除立即生效 → 撤销条 6 秒可恢复 */
 async function deleteCardFlow(id, name, afterClose) {
-  askConfirm("删除卡片",
-    `将删除「${name}」及其全部账单、年费、权益记录，操作不可恢复。`,
-    async () => {
-      try {
-        await api(`/api/cards/${id}`, { method: "DELETE" });
-        toast("卡片已删除");
-        afterClose();
-        await refreshOverview();
-        renderCards(); renderTodo();
-      } catch (ex) { toast("删除失败：" + ex.message); }
-    });
+  try {
+    await api(`/api/cards/${id}`, { method: "DELETE" });
+    showUndoBar(name, id);
+    afterClose && afterClose();
+    await refreshOverview();
+    renderCards(); renderTodo();
+  } catch (ex) { toast("删除失败：" + ex.message); }
 }
 
 /* ---------------------------------------------------------------- 账单页（1.2.0：跨卡月度总账 + 单卡历史 + 补录） */
@@ -1241,19 +1261,7 @@ $("#btn-detail-edit")?.addEventListener("click", () => {
 });
 $("#btn-card-delete")?.addEventListener("click", () => {
   if (!state.editId) return;
-  const id = state.editId;
-  const name = $("#f-name").value || "该卡";
-  askConfirm("删除卡片",
-    `将删除「${name}」及其全部账单、年费、权益记录，操作不可恢复。`,
-    async () => {
-      try {
-        await api(`/api/cards/${id}`, { method: "DELETE" });
-        toast("卡片已删除");
-        closeCardModal();
-        await refreshOverview();
-        renderCards(); renderTodo();
-      } catch (ex) { toast("删除失败：" + ex.message); }
-    });
+  deleteCardFlow(state.editId, $("#f-name").value || "该卡", closeCardModal);
 });
 $("#f-image")?.addEventListener("change", () => {
   const file = $("#f-image").files[0];

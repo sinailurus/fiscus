@@ -121,7 +121,7 @@ def snapshot(conn: sqlite3.Connection) -> dict:
     base = today()
     urgent = _urgent_days(conn)
     cards = []
-    for row in conn.execute("SELECT * FROM cards ORDER BY sort_order, id"):
+    for row in conn.execute("SELECT * FROM cards WHERE deleted_at='' ORDER BY sort_order, id"):
         cards.append(card_state(conn, row, base))
 
     # 概览：未还卡金额合计 + 最近一个临期事件

@@ -10,6 +10,7 @@ import datetime
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from . import auth, mailer, reminders
 from .db import MEDIA_DIR, db, get_setting, init_db, set_setting
 
-APP_VERSION = "1.2.5"
+APP_VERSION = "1.2.6-beta.1"
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
 
 CARD_IMAGE_RE = re.compile(r"^card_\d+\.(png|jpg|webp)$")
@@ -57,6 +58,7 @@ async def security_headers(request: Request, call_next):
 def _startup() -> None:
     init_db()
     mailer.start_scheduler()
+    threading.Thread(target=purge_loop, daemon=True, name="purge-deleted").start()
 
 
 # ---------------------------------------------------------------- 鉴权工具
@@ -399,7 +401,8 @@ def _validate_card(body: dict, partial: bool = False) -> dict:
 
 
 def _card_payload(conn, card_id: int) -> dict:
-    row = conn.execute("SELECT * FROM cards WHERE id=?", (card_id,)).fetchone()
+    row = conn.execute("SELECT * FROM cards WHERE id=? AND deleted_at=''",
+                           (card_id,)).fetchone()
     if not row:
         return {}
     state = reminders.card_state(conn, row)   # 含 image_url / 账单年费权益状态
@@ -446,7 +449,7 @@ def update_card(request: Request, card_id: int, body: dict):
     if "limit" in data:                     # limit 是 SQLite 保留字，落库用真实列名
         data["limit_amount"] = data.pop("limit")
     with db() as conn:
-        if not conn.execute("SELECT id FROM cards WHERE id=?", (card_id,)).fetchone():
+        if not conn.execute("SELECT id FROM cards WHERE id=? AND deleted_at=''", (card_id,)).fetchone():
             raise HTTPException(status_code=404, detail="卡片不存在")
         if data:
             sets = ", ".join(f"{k}=?" for k in data)
@@ -460,15 +463,60 @@ def update_card(request: Request, card_id: int, body: dict):
 def delete_card(request: Request, card_id: int):
     require_auth(request)
     with db() as conn:
-        row = conn.execute("SELECT card_image FROM cards WHERE id=?", (card_id,)).fetchone()
+        row = conn.execute("SELECT card_image FROM cards WHERE id=? AND deleted_at=''",
+                           (card_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="卡片不存在")
-        conn.execute("DELETE FROM cards WHERE id=?", (card_id,))   # bills/fees/benefits 级联
-        if row["card_image"]:
-            path = os.path.join(MEDIA_DIR, "cards", row["card_image"])
-            if os.path.isfile(path):
-                os.remove(path)
+        now = datetime.datetime.now().isoformat(timespec="seconds")
+        # 软删（v1.2.6-beta.1 撤销删除）：前端 6 秒撤销窗口，24 小时后物理清理
+        conn.execute("UPDATE cards SET deleted_at=?, updated_at=? WHERE id=?",
+                     (now, now, card_id))
     return {"ok": True}
+
+
+@app.post("/api/cards/{card_id}/restore")
+def restore_card(card_id: int):
+    """撤销删除：软删窗口内恢复卡片与账单、年费、权益、卡面图；已物理清理则 404。"""
+    with db() as conn:
+        row = conn.execute("SELECT id FROM cards WHERE id=? AND deleted_at!=''",
+                           (card_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="卡片不存在或已无法恢复")
+        conn.execute("UPDATE cards SET deleted_at='', updated_at=? WHERE id=?",
+                     (datetime.datetime.now().isoformat(timespec="seconds"), card_id))
+    return {"ok": True}
+
+
+def purge_deleted():
+    """物理清理删除超 24 小时的卡片：连账单、年费、权益与卡面图文件一并清掉。"""
+    cutoff = (datetime.datetime.now()
+              - datetime.timedelta(hours=24)).isoformat(timespec="seconds")
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT id, card_image FROM cards WHERE deleted_at!='' AND deleted_at<?",
+            (cutoff,)).fetchall()
+        if not rows:
+            return 0
+        for r in rows:
+            for table in ("bills", "fees", "benefits"):
+                conn.execute(f"DELETE FROM {table} WHERE card_id=?", (r["id"],))
+            if r["card_image"]:
+                path = os.path.join(MEDIA_DIR, "cards", r["card_image"])
+                if os.path.isfile(path):
+                    os.remove(path)
+        conn.execute("DELETE FROM cards WHERE deleted_at!='' AND deleted_at<?", (cutoff,))
+        return len(rows)
+
+
+def purge_loop():
+    """后台线程：启动先清一次，之后每 6 小时一轮物理清理。"""
+    purge_deleted()
+    while True:
+        time.sleep(6 * 3600)
+        try:
+            purge_deleted()
+        except Exception:
+            pass
 
 
 @app.post("/api/cards/reorder")
@@ -515,7 +563,8 @@ def upload_card_image(request: Request, card_id: int, file: UploadFile = File(..
     require_auth(request)
     filename, data = _save_image(file, "card", IMAGE_MAX_BYTES)
     with db() as conn:
-        row = conn.execute("SELECT card_image FROM cards WHERE id=?", (card_id,)).fetchone()
+        row = conn.execute("SELECT card_image FROM cards WHERE id=? AND deleted_at=''",
+                           (card_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="卡片不存在")
         with open(os.path.join(MEDIA_DIR, "cards", filename), "wb") as f:
@@ -534,7 +583,8 @@ def clear_card_image(request: Request, card_id: int):
     """清除卡面图，恢复色块模板。"""
     require_auth(request)
     with db() as conn:
-        row = conn.execute("SELECT card_image FROM cards WHERE id=?", (card_id,)).fetchone()
+        row = conn.execute("SELECT card_image FROM cards WHERE id=? AND deleted_at=''",
+                           (card_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="卡片不存在")
         conn.execute("UPDATE cards SET card_image='', updated_at=? WHERE id=?",
@@ -566,7 +616,8 @@ def upload_bank_logo(request: Request, card_id: int, file: UploadFile = File(...
     require_auth(request)
     filename, data = _save_image(file, "banklogo", 2 * 1024 * 1024)
     with db() as conn:
-        row = conn.execute("SELECT bank_logo FROM cards WHERE id=?", (card_id,)).fetchone()
+        row = conn.execute("SELECT bank_logo FROM cards WHERE id=? AND deleted_at=''",
+                           (card_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="卡片不存在")
         with open(os.path.join(MEDIA_DIR, "cards", filename), "wb") as f:
@@ -584,7 +635,8 @@ def upload_bank_logo(request: Request, card_id: int, file: UploadFile = File(...
 def clear_bank_logo(request: Request, card_id: int):
     require_auth(request)
     with db() as conn:
-        row = conn.execute("SELECT bank_logo FROM cards WHERE id=?", (card_id,)).fetchone()
+        row = conn.execute("SELECT bank_logo FROM cards WHERE id=? AND deleted_at=''",
+                           (card_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="卡片不存在")
         conn.execute("UPDATE cards SET bank_logo='', updated_at=? WHERE id=?",
@@ -626,7 +678,7 @@ def save_bill(request: Request, card_id: int, body: dict):
     paid = 1 if body.get("paid") else 0
     now = datetime.datetime.now().isoformat(timespec="seconds")
     with db() as conn:
-        if not conn.execute("SELECT id FROM cards WHERE id=?", (card_id,)).fetchone():
+        if not conn.execute("SELECT id FROM cards WHERE id=? AND deleted_at=''", (card_id,)).fetchone():
             raise HTTPException(status_code=404, detail="卡片不存在")
         existing = conn.execute(
             "SELECT id FROM bills WHERE card_id=? AND period=?", (card_id, period)).fetchone()
@@ -676,7 +728,7 @@ def list_bills(request: Request, card_id: int):
     """单卡账单历史。"""
     require_auth(request)
     with db() as conn:
-        if not conn.execute("SELECT id FROM cards WHERE id=?", (card_id,)).fetchone():
+        if not conn.execute("SELECT id FROM cards WHERE id=? AND deleted_at=''", (card_id,)).fetchone():
             raise HTTPException(status_code=404, detail="卡片不存在")
         rows = conn.execute(
             "SELECT id, period, amount, due_date, paid, updated_at FROM bills "
@@ -710,7 +762,7 @@ def bills_month(request: Request, month: str = ""):
         rows = []
         total = paid_sum = unpaid_sum = 0.0
         paid_count = bill_count = 0
-        for row in conn.execute("SELECT * FROM cards ORDER BY sort_order, id"):
+        for row in conn.execute("SELECT * FROM cards WHERE deleted_at='' ORDER BY sort_order, id"):
             if row["card_type"] == "debit":
                 continue   # 借记卡无账单，不出现在月度总账
             bill = conn.execute(
@@ -765,7 +817,7 @@ def bills_calendar(request: Request, month: str = ""):
     with db() as conn:
         urgent = reminders._urgent_days(conn)
         days: dict = {}
-        for row in conn.execute("SELECT * FROM cards ORDER BY sort_order, id"):
+        for row in conn.execute("SELECT * FROM cards WHERE deleted_at='' ORDER BY sort_order, id"):
             if row["card_type"] == "debit":
                 continue   # 借记卡无还款日/账单日事件，月历不标
             repay_day = int(row["repay_day"] or 0)
@@ -833,7 +885,7 @@ def save_fee(request: Request, card_id: int, body: dict):
     rule_note = str(body.get("rule_note") or "").strip()[:100]
     now = datetime.datetime.now().isoformat(timespec="seconds")
     with db() as conn:
-        if not conn.execute("SELECT id FROM cards WHERE id=?", (card_id,)).fetchone():
+        if not conn.execute("SELECT id FROM cards WHERE id=? AND deleted_at=''", (card_id,)).fetchone():
             raise HTTPException(status_code=404, detail="卡片不存在")
         existing = conn.execute("SELECT id FROM fees WHERE card_id=?", (card_id,)).fetchone()
         if existing:
@@ -908,7 +960,7 @@ def create_benefit(request: Request, card_id: int, body: dict):
     require_auth(request)
     data = _validate_benefit(body)
     with db() as conn:
-        if not conn.execute("SELECT id FROM cards WHERE id=?", (card_id,)).fetchone():
+        if not conn.execute("SELECT id FROM cards WHERE id=? AND deleted_at=''", (card_id,)).fetchone():
             raise HTTPException(status_code=404, detail="卡片不存在")
         conn.execute(
             "INSERT INTO benefits (card_id, name, total, used, expire_type, expire_date, "

@@ -102,6 +102,9 @@ def init_db() -> None:
             conn.execute("ALTER TABLE cards ADD COLUMN level TEXT NOT NULL DEFAULT ''")
         if "card_type" not in cols:
             conn.execute("ALTER TABLE cards ADD COLUMN card_type TEXT NOT NULL DEFAULT 'credit'")
+        if "deleted_at" not in cols:
+            # 撤销删除（v1.2.6-beta.1）：删除先软删，24 小时后物理清理
+            conn.execute("ALTER TABLE cards ADD COLUMN deleted_at TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager
