@@ -45,6 +45,53 @@ function toast(msg) {
   toastTimer = setTimeout(() => el.classList.add("hidden"), 2400);
 }
 
+/* ---------------------------------------------------------------- 自建下拉（照抄 Specus beta.14 buildSelect，替代原生 select 弹层） */
+function buildSelect(container, opts) {
+  const value0 = opts.value != null ? opts.value
+                 : (opts.options[0] && opts.options[0].val);
+  const api = { value: value0 };
+  const label = (v) => {
+    const o = opts.options.find((x) => x.val === v);
+    return o ? o.label : (v || "");
+  };
+  container.classList.add("select-wrap");
+  container.innerHTML = `
+    <button type="button" class="select-btn" aria-haspopup="listbox">${esc(label(api.value))}</button>
+    <div class="select-pop suggest" role="listbox" hidden>${opts.options.map((o) =>
+      `<div class="suggest-item${o.val === value0 ? " active" : ""}" data-val="${esc(o.val)}">${esc(o.label)}</div>`).join("")}</div>`;
+  const btn = container.querySelector(".select-btn");
+  const pop = container.querySelector(".select-pop");
+  const set = (v) => {
+    api.value = v;
+    btn.textContent = label(v);
+    pop.querySelectorAll(".suggest-item").forEach((it) =>
+      it.classList.toggle("active", it.dataset.val === String(v)));
+    if (opts.onChange) opts.onChange(v);
+  };
+  btn.addEventListener("click", () => { pop.hidden = !pop.hidden; });
+  pop.querySelectorAll(".suggest-item").forEach((it) => it.addEventListener("click", () => {
+    set(it.dataset.val);
+    pop.hidden = true;
+  }));
+  api.set = set;
+  api.get = () => api.value;
+  return api;
+}
+/* 下拉弹层全局外点关闭（单监听，不随弹窗开启累积） */
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".select-wrap")) {
+    $$(".select-pop").forEach((el) => { el.hidden = true; });
+  }
+});
+
+/* 卡组织自建下拉（全局一份，卡片弹窗开合复用） */
+const networkSel = buildSelect($("#f-network"), { options: [
+  { val: "", label: "不设置" }, { val: "银联", label: "银联" },
+  { val: "Visa", label: "Visa" }, { val: "Mastercard", label: "Mastercard" },
+  { val: "American Express", label: "American Express" },
+  { val: "Discover", label: "Discover" }, { val: "Diners Club", label: "Diners Club" },
+  { val: "JCB", label: "JCB" }, { val: "Mir", label: "Mir（俄罗斯）" }] });
+
 /* 撤销条（v1.2.6-beta.1）：删除后 6 秒内可一键恢复；重复删除以最后一条为准 */
 function showUndoBar(name, cardId) {
   const bar = $("#undo-bar");
@@ -715,30 +762,28 @@ function benefitForm(c) {
       <div class="mini-form"><input class="input" id="b-name" maxlength="30" placeholder="权益名，如：贵宾厅"></div>
       <div class="mini-form" style="margin-top:8px">
         <input type="number" class="input sm" id="b-total" min="0" placeholder="总量"><span class="unit">次</span>
-        <select class="input" id="b-type" style="max-width:130px">
-          <option value="date">固定日期失效</option>
-          <option value="cycle">周期刷新</option>
-        </select>
+        <div id="b-type" style="flex:1; min-width:130px; max-width:160px;"></div>
       </div>
       <div class="mini-form" style="margin-top:8px">
         <input type="date" class="input" id="b-date">
-        <select class="input hidden" id="b-cycle">
-          <option value="daily">每天</option><option value="weekly">每周</option>
-          <option value="monthly">每月</option><option value="quarterly">每季</option>
-          <option value="yearly">每年</option>
-        </select>
+        <div id="b-cycle" class="hidden" style="flex:1; min-width:110px; max-width:140px;"></div>
         <button class="btn btn-primary btn-sm" id="b-save">保存</button>
       </div>
     </div>`;
   $("#benefit-list").insertAdjacentHTML("beforeend", html);
-  $("#b-type").addEventListener("change", () => {
-    const cyc = $("#b-type").value === "cycle";
-    $("#b-date").classList.toggle("hidden", cyc);
-    $("#b-cycle").classList.toggle("hidden", !cyc);
-  });
+  const typeSel = buildSelect($("#b-type"), { options: [
+    { val: "date", label: "固定日期失效" }, { val: "cycle", label: "周期刷新" }],
+    onChange: (v) => {
+      $("#b-date").classList.toggle("hidden", v === "cycle");
+      $("#b-cycle").classList.toggle("hidden", v !== "cycle");
+    } });
+  const cycSel = buildSelect($("#b-cycle"), { options: [
+    { val: "daily", label: "每天" }, { val: "weekly", label: "每周" },
+    { val: "monthly", label: "每月" }, { val: "quarterly", label: "每季" },
+    { val: "yearly", label: "每年" }] });
   $("#b-save").addEventListener("click", async () => {
-    const type = $("#b-type").value;
-    const cyc = $("#b-cycle").value;
+    const type = typeSel.get();
+    const cyc = cycSel.get();
     const d = $("#b-date").value;
     if (type === "date" && !d) { toast("请选择失效日期"); return; }
     if (type === "cycle") {
@@ -1128,10 +1173,14 @@ $("#bill-next")?.addEventListener("click", async () => {
 });
 
 /* 补录往期弹窗 */
+let baCardSel = null;
 $("#btn-bill-add")?.addEventListener("click", () => {
   const cards = state.overview?.cards || [];
-  $("#ba-card").innerHTML = cards.map((c) =>
-    `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  baCardSel = buildSelect($("#ba-card"), { options: cards.map((c) => ({ val: String(c.id), label: c.name })),
+    onChange: () => {
+      const c = (state.overview?.cards || []).find((x) => x.id === Number(baCardSel.get()));
+      if (c && $("#ba-period").value === (state.billMonth || nowYM())) $("#ba-due").value = c.next_due || "";
+    } });
   $("#ba-period").value = state.billMonth || nowYM();
   const first = cards[0];
   $("#ba-due").value = first?.next_due || "";
@@ -1139,13 +1188,9 @@ $("#btn-bill-add")?.addEventListener("click", () => {
   $("#ba-paid").checked = false;
   $("#billadd-mask").classList.remove("hidden");
 });
-$("#ba-card")?.addEventListener("change", () => {
-  const c = (state.overview?.cards || []).find((x) => x.id === Number($("#ba-card").value));
-  if (c && $("#ba-period").value === (state.billMonth || nowYM())) $("#ba-due").value = c.next_due || "";
-});
 $("#btn-ba-cancel")?.addEventListener("click", () => $("#billadd-mask").classList.add("hidden"));
 $("#btn-ba-go")?.addEventListener("click", async () => {
-  const id = Number($("#ba-card").value);
+  const id = Number(baCardSel?.get());
   const period = $("#ba-period").value;
   const due = $("#ba-due").value;
   if (!/^\d{4}-\d{2}$/.test(period)) return toast("账单期格式应为 YYYY-MM");
@@ -1274,7 +1319,7 @@ function openCardModal(id = null) {
   $("#f-repay").value = c?.repay_day || 5;
   $("#f-bill").value = c?.bill_day || 0;
   $("#f-limit").value = c?.limit_amount || "";
-  $("#f-network").value = c?.network || "";
+  networkSel.set(c?.network || "");
   $("#f-level").value = c?.level || "";
   $("#f-notes").value = c?.notes || "";
   $("#f-color-hex").value = (c?.color || PALETTE[2]).toUpperCase();
@@ -1359,7 +1404,7 @@ $("#btn-card-save")?.addEventListener("click", async () => {
     card_type: $("#f-debit").checked ? "debit" : "credit",
     repay_day: +($("#f-repay").value || 5), bill_day: +($("#f-bill").value || 0),
     limit: +($("#f-limit").value || 0), notes: $("#f-notes").value.trim(),
-    network: $("#f-network").value.trim(), level: $("#f-level").value.trim(),
+    network: String(networkSel.get() || "").trim(), level: $("#f-level").value.trim(),
     color: readHex($("#f-color-hex"), PALETTE[2]),
   };
   let cardId = state.editId;
@@ -1868,38 +1913,41 @@ function updateBackupRollback() {
     const file = fileInput.files[0];
     fileInput.value = "";
     if (!file) return;
-    if (!confirm("导入将覆盖当前全部卡片、账单与设置（图片以备份包为准）。\n导入前会自动留档，可一键回滚到导入前。\n\n确定导入 " + file.name + " ？")) return;
-    const fd = new FormData();
-    fd.append("file", file);
-    try {
-      const r = await fetch("/api/import", { method: "POST", body: fd, credentials: "same-origin" });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.detail || "HTTP " + r.status);
-      toast(j.sensitive
-        ? "导入成功（备份包含敏感信息）"
-        : "导入成功（备份包不含敏感信息，相关设置保留本地现状）");
-      state.settings = await api("/api/settings");
-      await refreshOverview();
-      applyBrand(); fillSettings();
-      btnRollback.classList.remove("hidden");
-      note.textContent = "上次导入：" + (j.exported_at || "").slice(0, 10) + " 的备份包 · 卡片 " + (j.cards || 0) + " 张 · 图片 " + j.assets + " 张";
-    } catch (e) { toast("导入失败：" + e.message); }
+    askConfirm("确认导入", "导入将覆盖当前全部卡片、账单与设置（图片以备份包为准）。导入前会自动留档，可一键回滚到导入前。确定导入 " + file.name + " ？",
+      async () => {
+        const fd = new FormData();
+        fd.append("file", file);
+        try {
+          const r = await fetch("/api/import", { method: "POST", body: fd, credentials: "same-origin" });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.detail || "HTTP " + r.status);
+          toast(j.sensitive
+            ? "导入成功（备份包含敏感信息）"
+            : "导入成功（备份包不含敏感信息，相关设置保留本地现状）");
+          state.settings = await api("/api/settings");
+          await refreshOverview();
+          applyBrand(); fillSettings();
+          btnRollback.classList.remove("hidden");
+          note.textContent = "上次导入：" + (j.exported_at || "").slice(0, 10) + " 的备份包 · 卡片 " + (j.cards || 0) + " 张 · 图片 " + j.assets + " 张";
+        } catch (e) { toast("导入失败：" + e.message); }
+      });
   });
 
   /* 回滚：恢复到最近一次导入前 */
-  btnRollback?.addEventListener("click", async () => {
-    if (!confirm("回滚将恢复到最近一次导入前的状态（回滚后存档作废）。确定？")) return;
-    try {
-      const r = await fetch("/api/import/rollback", { method: "POST", credentials: "same-origin" });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.detail || "HTTP " + r.status);
-      toast("已回滚到导入前");
-      state.settings = await api("/api/settings");
-      await refreshOverview();
-      applyBrand(); fillSettings();
-      btnRollback.classList.add("hidden");
-      note.textContent = "";
-    } catch (e) { toast("回滚失败：" + e.message); }
+  btnRollback?.addEventListener("click", () => {
+    askConfirm("确认回滚", "回滚将恢复到最近一次导入前的状态（回滚后存档作废）。确定？", async () => {
+      try {
+        const r = await fetch("/api/import/rollback", { method: "POST", credentials: "same-origin" });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.detail || "HTTP " + r.status);
+        toast("已回滚到导入前");
+        state.settings = await api("/api/settings");
+        await refreshOverview();
+        applyBrand(); fillSettings();
+        btnRollback.classList.add("hidden");
+        note.textContent = "";
+      } catch (e) { toast("回滚失败：" + e.message); }
+    });
   });
 })();
 

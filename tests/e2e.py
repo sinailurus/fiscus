@@ -256,10 +256,13 @@ with sync_playwright() as p:
     check("单卡历史展开", pg.locator(".bill-hist:not(.hidden)").count() == 1
           and "共 1 期" in pg.locator(".bill-hist:not(.hidden)").first.inner_text(),
           pg.locator(".bill-hist:not(.hidden)").first.inner_text()[:50])
-    # 补录上期账单（建行卡上月）
+    # 补录上期账单（建行卡上月；自建下拉：点击按钮后选列表项）
     pg.click("#btn-bill-add")
     pg.wait_for_timeout(300)
-    pg.select_option("#ba-card", label="建行卡")
+    pg.click("#ba-card .select-btn")
+    pg.wait_for_timeout(200)
+    pg.click('#ba-card .suggest-item:has-text("建行卡")')
+    pg.wait_for_timeout(200)
     pg.fill("#ba-period", prev_ym)
     pg.fill("#ba-due", f"{prev_ym}-28")
     pg.fill("#ba-amount", "1800")
