@@ -2,6 +2,12 @@
 
 All notable changes to Fiscus are documented in this file.
 
+## [1.2.6-beta.2] - 2026-12-03
+
+### Fixed
+
+- 详情页卡面的还款倒计时胶囊统一到卡面右上角：此前信用卡详情页的倒计时胶囊悬在卡面中部，与卡包视图位置不一致
+
 ## [1.2.6-beta.1] - 2026-12-03
 
 ### 变更

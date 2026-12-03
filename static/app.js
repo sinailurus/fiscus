@@ -472,7 +472,7 @@ function faceBlock(c) {
           <div class="wallet-due">${debit ? "借记卡" : (c.bill_paid ? "已还清" : amountText(c))}</div>
           <div class="wallet-sub">${debit ? "无账单无还款" : `每月 ${c.repay_day} 号还款${c.limit_amount ? ` · 额度 ¥${fmtMoney(c.limit_amount)}` : ""}`}</div>
         </div>
-        <div class="wallet-badge-row">${badge}</div>
+        ${c.image_url ? "" : '<div class="wallet-chip"></div>'}
       </div>`;
   return `
   <div class="detail-face" data-card="${c.id}">
@@ -482,7 +482,7 @@ function faceBlock(c) {
           <div class="wallet-bank">${esc(c.bank || c.name)}</div>
           <div class="wallet-sub">${esc(c.name)}${c.notes ? ` · ${esc(c.notes)}` : ""}</div>
         </div>
-        ${debit ? `<div class="wallet-badge-row">${badge}</div>` : (c.image_url ? "" : '<div class="wallet-chip"></div>')}
+        <div class="wallet-badge-row">${badge}</div>
       </div>
       ${foot}
     </div>
