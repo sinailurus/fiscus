@@ -6,6 +6,7 @@ const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtMoney = (n) => (n ?? 0).toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+const feeUnit = (t) => ({ count: "笔数", amount: "金额（元）", points: "积分" }[t] || "");
 
 const PALETTE = ["#ef5350", "#ab63f6", "#5c9dff", "#26a69a", "#66bb6a",
   "#ffa726", "#ff7043", "#ec407a", "#8d6e63", "#78909c"];
@@ -524,19 +525,24 @@ function detailHtml(c, urgent) {
 
   <div class="section-label">年费</div>
   <div class="info-card" id="fee-card">
-    ${f && (f.amount > 0 || f.target_count > 0) ? `
-      <div class="info-row"><span class="info-label">年费</span><span class="info-value">¥${fmtMoney(f.amount)}</span></div>
-      <div class="info-row"><span class="info-label">下次年费日</span><span class="info-value">${esc(f.next_date)} · ${f.days} 天后</span></div>
-      ${f.rule_note ? `<div class="info-row"><span class="info-label">政策</span><span class="info-value">${esc(f.rule_note)}</span></div>` : ""}
-      ${f.target_count > 0 ? `
-      <div class="info-row"><span class="info-label">免年费进度</span>
-        <span class="info-value">已刷 <b>${f.done_count}</b> / ${f.target_count}${f.remaining > 0 ? ` · 还差 ${f.remaining} 笔` : " · 已达标"}</span></div>` : ""}
+    ${f && (f.amount > 0 || f.target_value > 0 || f.rule_note) ? `
+      <div class="info-row"><span class="info-label">年费</span>
+        <span class="info-value">¥${fmtMoney(f.amount)}${f.lifetime ? " · 终生免年费" : f.rigid ? " · 刚性年费" : ""}${f.waived_manual ? " · 本周期已减免" : ""}</span></div>
+      ${f.next_date ? `<div class="info-row"><span class="info-label">下次年费日</span>
+        <span class="info-value">${esc(f.next_date)}${f.days !== null ? ` · ${f.days} 天后` : ""}</span></div>` : ""}
+      ${f.rule_note && !f.rigid && !f.lifetime ? `<div class="info-row"><span class="info-label">减免条件</span><span class="info-value">${esc(f.rule_note)}</span></div>` : ""}
+      ${f.waived_possible ? `
+      <div class="info-row"><span class="info-label">减免进度</span>
+        <span class="info-value">${feeUnit(f.waiver_type)} 已完成 <b>${fmtMoney(f.done_value)}</b> / ${fmtMoney(f.target_value)}${f.waived ? " · 已达标" : ` · 还差 ${fmtMoney(f.remaining)}`}</span></div>` : ""}
+      ${!f.lifetime ? `
+      <label class="check-row"><input type="checkbox" id="fee-waived-manual" ${f.waived_manual ? "checked" : ""}> 本周期年费已减免（勾选后本周期不计入账单）</label>` : ""}
       <div class="btn-row" style="margin-top:8px">
-        <button class="btn btn-ghost btn-sm" id="fee-plus">已刷 +1</button>
-        <button class="btn btn-ghost btn-sm" id="fee-minus">撤销一笔</button>
+        ${f.waived_possible && !f.rigid && !f.lifetime ? `
+        <button class="btn btn-ghost btn-sm" id="fee-plus">进度 +1</button>
+        <button class="btn btn-ghost btn-sm" id="fee-minus">撤销一笔</button>` : ""}
         <button class="btn btn-ghost btn-sm" id="fee-edit">编辑年费</button>
       </div>` : `
-      <div class="about-line sub">未配置年费。可记录金额、免年费条件和已刷笔数。</div>
+      <div class="about-line sub">未配置年费。可记录金额、减免条件和已刷进度。</div>
       <button class="btn btn-ghost btn-sm" id="fee-edit" style="margin-top:8px">配置年费</button>`}
   </div>
 
@@ -595,6 +601,13 @@ function bindDetail(c) {
     await api(`/api/cards/${c.id}/fee/bump`, { method: "POST", body: { delta: -1 } });
     await reload();
   });
+  $("#fee-waived-manual")?.addEventListener("change", async (ev) => {
+    try {
+      await api(`/api/cards/${c.id}/fee/waive`, { method: "POST", body: { waived: ev.target.checked } });
+      toast(ev.target.checked ? "本周期已标记减免，年费日不计入账单" : "已撤销减免标记");
+      await reload();
+    } catch (ex) { toast(ex.message); ev.target.checked = !ev.target.checked; }
+  });
   $("#fee-edit")?.addEventListener("click", () => feeForm(c));
   $("#benefit-add")?.addEventListener("click", () => benefitForm(c));
   $$("#benefit-list .info-card").forEach((el) => {
@@ -628,33 +641,70 @@ function bindDetail(c) {
 
 /* ---------------------------------------------------------------- 年费 / 权益内联表单 */
 function feeForm(c) {
-  const f = c.fee;
+  if ($("#fee-form")) return;   /* 表单已打开，防重复 */
+  const f = c.fee || {};
+  const rigid = !!f.rigid, lifetime = !!f.lifetime, wtype = f.waiver_type || "";
+  const pill = (v, label) => `
+    <label class="radio-pill"><input type="radio" name="fee-wtype" value="${v}" ${wtype === v ? "checked" : ""}>
+    <span>${label}</span></label>`;
   const html = `
-    <div class="mini-form" style="margin-top:8px; flex-wrap:wrap;">
-      <input type="number" class="input" id="fee-amount" placeholder="年费金额（元）" value="${f?.amount || ""}" style="max-width:130px">
-      <input type="date" class="input" id="fee-date" value="${f?.next_date || ""}" style="max-width:160px">
-    </div>
-    <div class="mini-form" style="margin-top:8px">
-      <input class="input" id="fee-note" maxlength="100" placeholder="免年费政策，如：刷 6 次免" value="${esc(f?.rule_note || "")}">
-    </div>
-    <div class="mini-form" style="margin-top:8px">
-      <input type="number" class="input" id="fee-target" min="0" placeholder="目标笔数" value="${f?.target_count || ""}" style="max-width:110px">
-      <input type="number" class="input" id="fee-done" min="0" placeholder="已刷" value="${f?.done_count || ""}" style="max-width:90px">
-      <button class="btn btn-primary btn-sm" id="fee-save">保存</button>
+    <div id="fee-form">
+      <div class="mini-form" style="margin-top:8px; flex-wrap:wrap;">
+        <input type="number" class="input" id="fee-amount" placeholder="年费金额（元）" value="${f.amount || ""}" style="max-width:130px">
+        <input type="date" class="input" id="fee-date" value="${f.next_date || ""}" style="max-width:160px">
+      </div>
+      <label class="check-row"><input type="checkbox" id="fee-rigid" ${rigid ? "checked" : ""}> 刚性年费（无减免条件，年费日计入账单）</label>
+      <label class="check-row"><input type="checkbox" id="fee-lifetime" ${lifetime ? "checked" : ""}> 此卡终生免年费（有效期内不收取、不提醒）</label>
+      <div id="fee-waiver-zone">
+        <div class="mini-form" style="margin-top:8px">
+          <input class="input" id="fee-note" maxlength="100" placeholder="减免条件说明，如：刷 6 次免 / 消费满额免" value="${esc(f.rule_note || "")}">
+        </div>
+        <div class="mini-form" style="margin-top:8px; gap:6px;">
+          ${pill("", "不量化")}${pill("count", "按笔数")}${pill("amount", "按金额")}${pill("points", "按积分")}
+        </div>
+        <div class="mini-form" style="margin-top:8px">
+          <input type="number" class="input" id="fee-target" min="0" placeholder="减免目标" value="${f.target_value || ""}" style="max-width:110px">
+          <input type="number" class="input" id="fee-done" min="0" placeholder="已完成" value="${f.done_value || ""}" style="max-width:90px">
+        </div>
+      </div>
+      <div class="mini-form" style="margin-top:8px">
+        <button class="btn btn-primary btn-sm" id="fee-save">保存</button>
+      </div>
+      <div class="about-line sub" style="margin-top:6px">量化条件未达标时，年费将在年费日自动计入账单；「本周期已减免」可在年费卡里手动豁免当期。</div>
     </div>`;
   const card = $("#fee-card");
   card.insertAdjacentHTML("beforeend", html);
   $("#fee-edit")?.classList.add("hidden");
+
+  const syncZone = () => {
+    const lt = $("#fee-lifetime").checked;
+    if (lt) $("#fee-rigid").checked = false;          /* 终生与刚性互斥，终生优先 */
+    $("#fee-rigid").disabled = lt;
+    const off = lt || $("#fee-rigid").checked;
+    $("#fee-waiver-zone").classList.toggle("fee-disabled", off);
+    ["fee-note", "fee-target", "fee-done"].forEach((id) => { $("#" + id).disabled = off; });
+    $$("#fee-waiver-zone input[name=fee-wtype]").forEach((el) => { el.disabled = off; });
+  };
+  $("#fee-rigid").addEventListener("change", syncZone);
+  $("#fee-lifetime").addEventListener("change", syncZone);
+  syncZone();
+
   $("#fee-save").addEventListener("click", async () => {
-    await api(`/api/cards/${c.id}/fee`, { method: "PUT", body: {
-      amount: +($("#fee-amount").value || 0),
-      next_date: $("#fee-date").value,
-      rule_note: $("#fee-note").value,
-      target_count: +($("#fee-target").value || 0),
-      done_count: +($("#fee-done").value || 0),
-    } });
-    toast("年费配置已保存");
-    await refreshOverview(); await renderDetail();
+    const off = $("#fee-lifetime").checked || $("#fee-rigid").checked;
+    try {
+      await api(`/api/cards/${c.id}/fee`, { method: "PUT", body: {
+        amount: +($("#fee-amount").value || 0),
+        next_date: $("#fee-date").value,
+        rule_note: $("#fee-note").value,
+        rigid: $("#fee-rigid").checked,
+        lifetime: $("#fee-lifetime").checked,
+        waiver_type: off ? "" : ($$("#fee-waiver-zone input[name=fee-wtype]").find((el) => el.checked)?.value || ""),
+        target_value: +($("#fee-target").value || 0),
+        done_value: +($("#fee-done").value || 0),
+      } });
+      toast("年费配置已保存");
+      await refreshOverview(); await renderDetail();
+    } catch (ex) { toast(ex.message); }
   }, { once: true });
 }
 
@@ -794,7 +844,7 @@ function renderTodo() {
         <div class="todo-item" data-id="${c.id}">
           <div class="todo-main">
             <div class="todo-name">${esc(c.name)}</div>
-            <div class="todo-sub">年费 ¥${fmtMoney(c.fee.amount)} · ${esc(c.fee.rule_note || "收取中")}${c.fee.target_count ? ` · 还差 ${c.fee.remaining} 笔` : ""}</div>
+            <div class="todo-sub">年费 ¥${fmtMoney(c.fee.amount)} · ${esc(c.fee.rule_note || "收取中")}${c.fee.waived_possible ? ` · 还差 ${fmtMoney(c.fee.remaining)}` : ""}${c.fee.waived_manual ? " · 已手动减免" : ""}</div>
           </div>
           <span class="badge ${c.fee.days < 0 ? "badge-danger" : c.fee.days <= urgent ? "badge-warn" : "badge-blue"}">${c.fee.days < 0 ? `已过期 ${-c.fee.days} 天` : `${c.fee.days} 天后`}</span>
         </div>`).join("") : `<div class="empty-tip">30 天内没有年费事项。</div>`}

@@ -1038,3 +1038,6 @@ body[data-skin="glassplus"] .panel { backdrop-filter: blur(14px) saturate(1.35);
 .bank-fold[open] summary .fold-arrow::after { content: "▴"; }
 .bank-fold .bank-name-row { margin-top: 6px; }
 .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* 年费减免条件区灰禁（刚性/终生免年费勾选时） */
+.fee-disabled { opacity: .4; pointer-events: none; }

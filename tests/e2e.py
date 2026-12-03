@@ -90,6 +90,37 @@ with sync_playwright() as p:
     pg.wait_for_timeout(600)
     check("标记已还按钮翻转", "撤销已还" in pg.inner_text("#detail-body"))
     check("详情页快捷区含删除", pg.locator("#q-detail-del").count() == 1)
+
+    # 年费：保存无日期也显示（回归「点保存后无记录」）+ 刚性勾选灰禁联动（1.2.6-beta.2）
+    pg.click("#fee-edit")
+    pg.wait_for_timeout(300)
+    pg.fill("#fee-amount", "800")
+    pg.fill("#fee-note", "刷 6 次免")
+    pg.click("#fee-save")
+    pg.wait_for_timeout(600)
+    check("年费不填日期保存即显示", "800" in pg.inner_text("#fee-card")
+          and not pg.is_visible("#fee-form"))
+    pg.click("#fee-edit")
+    pg.wait_for_timeout(300)
+    pg.check('#fee-form input[name="fee-wtype"][value="count"]')
+    pg.fill("#fee-target", "6")
+    pg.fill("#fee-done", "2")
+    pg.click("#fee-save")
+    pg.wait_for_timeout(600)
+    check("减免进度显示", "已完成" in pg.inner_text("#fee-card"))
+    pg.click("#fee-edit")
+    pg.wait_for_timeout(300)
+    pg.check("#fee-rigid")
+    pg.wait_for_timeout(200)
+    check("刚性勾选灰禁减免区", pg.evaluate(
+        "document.querySelector('#fee-waiver-zone').classList.contains('fee-disabled')")
+        and pg.locator("#fee-note").is_disabled())
+    pg.click("#fee-save")
+    pg.wait_for_timeout(600)
+    check("刚性标记展示", "刚性年费" in pg.inner_text("#fee-card"))
+    ov = pg.evaluate("fetch('/api/overview').then(r => r.json())")
+    fee_state = [c for c in ov["cards"] if c["fee"]][0]["fee"]
+    check("刚性状态含 rigid 标记", fee_state["rigid"] is True, str(fee_state))
     pg.click("#btn-detail-close")
 
     # 详情 → 编辑回填（回归：closeDetail 清空 detailId 曾导致编辑变空白新增）

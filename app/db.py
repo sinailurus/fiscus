@@ -66,6 +66,13 @@ def init_db() -> None:
                 rule_note    TEXT NOT NULL DEFAULT '',
                 target_count INTEGER NOT NULL DEFAULT 0,
                 done_count   INTEGER NOT NULL DEFAULT 0,
+                rigid        INTEGER NOT NULL DEFAULT 0,
+                lifetime     INTEGER NOT NULL DEFAULT 0,
+                waiver_type  TEXT NOT NULL DEFAULT '',
+                target_value REAL NOT NULL DEFAULT 0,
+                done_value   REAL NOT NULL DEFAULT 0,
+                waived_manual INTEGER NOT NULL DEFAULT 0,
+                charged_for  TEXT NOT NULL DEFAULT '',
                 updated_at   TEXT NOT NULL,
                 FOREIGN KEY(card_id) REFERENCES cards(id) ON DELETE CASCADE
             );
@@ -105,6 +112,26 @@ def init_db() -> None:
         if "deleted_at" not in cols:
             # 撤销删除（v1.2.6-beta.1）：删除先软删，24 小时后物理清理
             conn.execute("ALTER TABLE cards ADD COLUMN deleted_at TEXT NOT NULL DEFAULT ''")
+        # 年费逻辑重做（1.2.6-beta.2）：刚性标记 + 可量化减免条件（笔数/金额/积分）+ 入账防重
+        fcols = {r[1] for r in conn.execute("PRAGMA table_info(fees)")}
+        if "rigid" not in fcols:
+            conn.execute("ALTER TABLE fees ADD COLUMN rigid INTEGER NOT NULL DEFAULT 0")
+        if "lifetime" not in fcols:
+            conn.execute("ALTER TABLE fees ADD COLUMN lifetime INTEGER NOT NULL DEFAULT 0")
+        if "waiver_type" not in fcols:
+            conn.execute("ALTER TABLE fees ADD COLUMN waiver_type TEXT NOT NULL DEFAULT ''")
+        if "target_value" not in fcols:
+            conn.execute("ALTER TABLE fees ADD COLUMN target_value REAL NOT NULL DEFAULT 0")
+        if "done_value" not in fcols:
+            conn.execute("ALTER TABLE fees ADD COLUMN done_value REAL NOT NULL DEFAULT 0")
+        if "waived_manual" not in fcols:
+            conn.execute("ALTER TABLE fees ADD COLUMN waived_manual INTEGER NOT NULL DEFAULT 0")
+        if "charged_for" not in fcols:
+            conn.execute("ALTER TABLE fees ADD COLUMN charged_for TEXT NOT NULL DEFAULT ''")
+        # 旧库迁移：原目标笔数/已刷笔数 → 笔数量化条件（幂等：新写入会同步镜像旧列）
+        conn.execute(
+            "UPDATE fees SET waiver_type='count', target_value=target_count, "
+            "done_value=done_count WHERE waiver_type='' AND target_count>0")
 
 
 @contextmanager

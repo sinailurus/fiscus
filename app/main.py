@@ -18,7 +18,7 @@ from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, mailer, reminders
+from . import auth, feebilling, mailer, reminders
 from .db import MEDIA_DIR, db, get_setting, init_db, set_setting
 
 APP_VERSION = "1.2.6-beta.1"
@@ -59,6 +59,7 @@ def _startup() -> None:
     init_db()
     mailer.start_scheduler()
     threading.Thread(target=purge_loop, daemon=True, name="purge-deleted").start()
+    threading.Thread(target=feebilling.fee_billing_loop, daemon=True, name="fee-billing").start()
 
 
 # ---------------------------------------------------------------- 鉴权工具
@@ -859,7 +860,12 @@ def bills_calendar(request: Request, month: str = ""):
 
 @app.put("/api/cards/{card_id}/fee")
 def save_fee(request: Request, card_id: int, body: dict):
-    """保存年费配置（一卡一条）。body: {amount, next_date, rule_note, target_count, done_count}"""
+    """保存年费配置（一卡一条）。
+
+    body: {amount, next_date, rule_note, rigid, waiver_type, target_value, done_value}
+    waiver_type: '' 不量化 / 'count' 笔数 / 'amount' 金额 / 'points' 积分。
+    刚性年费勾选后减免条件仍原样保存，但判定与入账一律视为无减免。
+    """
     require_auth(request)
     try:
         amount = round(float(body.get("amount") or 0), 2)
@@ -867,15 +873,22 @@ def save_fee(request: Request, card_id: int, body: dict):
         raise HTTPException(status_code=400, detail="年费金额格式不正确")
     if amount < 0:
         raise HTTPException(status_code=400, detail="年费金额不能为负")
+    rigid = 1 if body.get("rigid") else 0
+    lifetime = 1 if body.get("lifetime") else 0
+    if lifetime:
+        rigid = 0     # 终生免年费与刚性年费互斥，终生优先
+    waiver_type = str(body.get("waiver_type") or "").strip()
+    if waiver_type not in ("", "count", "amount", "points"):
+        raise HTTPException(status_code=400, detail="减免条件类型不正确")
     try:
-        target = int(body.get("target_count") or 0)
-        done = int(body.get("done_count") or 0)
+        target = round(float(body.get("target_value") or 0), 2)
+        done = round(float(body.get("done_value") or 0), 2)
     except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="笔数格式不正确")
-    if not 0 <= target <= 999:
-        raise HTTPException(status_code=400, detail="目标笔数需在 0-999 之间")
-    if not 0 <= done <= 999:
-        raise HTTPException(status_code=400, detail="已刷笔数需在 0-999 之间")
+        raise HTTPException(status_code=400, detail="减免进度格式不正确")
+    if not 0 <= target <= 999999:
+        raise HTTPException(status_code=400, detail="减免目标需在 0-999999 之间")
+    if not 0 <= done <= 999999:
+        raise HTTPException(status_code=400, detail="减免进度需在 0-999999 之间")
     next_date = str(body.get("next_date") or "").strip()
     if next_date:
         try:
@@ -883,38 +896,72 @@ def save_fee(request: Request, card_id: int, body: dict):
         except ValueError:
             raise HTTPException(status_code=400, detail="年费日期格式不正确")
     rule_note = str(body.get("rule_note") or "").strip()[:100]
+    # 旧列镜像（笔数类型同步，其余清零），保持旧数据迁移判断幂等
+    legacy_target = int(target) if waiver_type == "count" else 0
+    legacy_done = int(done) if waiver_type == "count" else 0
     now = datetime.datetime.now().isoformat(timespec="seconds")
     with db() as conn:
         if not conn.execute("SELECT id FROM cards WHERE id=? AND deleted_at=''", (card_id,)).fetchone():
             raise HTTPException(status_code=404, detail="卡片不存在")
-        existing = conn.execute("SELECT id FROM fees WHERE card_id=?", (card_id,)).fetchone()
+        existing = conn.execute("SELECT id, charged_for, next_date FROM fees WHERE card_id=?", (card_id,)).fetchone()
         if existing:
+            # 年费日改动后允许新周期重新判定入账
+            charged_for = existing["charged_for"] if existing["next_date"] == next_date else ""
             conn.execute(
-                "UPDATE fees SET amount=?, next_date=?, rule_note=?, target_count=?, "
-                "done_count=?, updated_at=? WHERE id=?",
-                (amount, next_date, rule_note, target, done, now, existing["id"]))
+                "UPDATE fees SET amount=?, next_date=?, rule_note=?, rigid=?, lifetime=?, "
+                "waiver_type=?, target_value=?, done_value=?, target_count=?, done_count=?, "
+                "charged_for=?, updated_at=? WHERE id=?",
+                (amount, next_date, rule_note, rigid, lifetime, waiver_type, target, done,
+                 legacy_target, legacy_done, charged_for, now, existing["id"]))
         else:
             conn.execute(
-                "INSERT INTO fees (card_id, amount, next_date, rule_note, target_count, "
-                "done_count, updated_at) VALUES (?,?,?,?,?,?,?)",
-                (card_id, amount, next_date, rule_note, target, done, now))
+                "INSERT INTO fees (card_id, amount, next_date, rule_note, rigid, lifetime, "
+                "waiver_type, target_value, done_value, target_count, done_count, "
+                "charged_for, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (card_id, amount, next_date, rule_note, rigid, lifetime, waiver_type,
+                 target, done, legacy_target, legacy_done, "", now))
         return _card_payload(conn, card_id)
 
 
 @app.post("/api/cards/{card_id}/fee/bump")
 def bump_fee(request: Request, card_id: int, body: dict):
-    """已刷 +1 / -1（撤销）。body: {"delta": 1 或 -1}"""
+    """减免进度 +1 / -1（撤销）。body: {"delta": 1 或 -1}，按减免类型步进。"""
     require_auth(request)
     delta = int(body.get("delta") or 1)
     if delta not in (1, -1):
         raise HTTPException(status_code=400, detail="delta 只支持 1 或 -1")
     with db() as conn:
-        row = conn.execute("SELECT done_count FROM fees WHERE card_id=?", (card_id,)).fetchone()
+        row = conn.execute(
+            "SELECT waiver_type, done_value, done_count FROM fees WHERE card_id=?", (card_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="该卡未配置年费")
-        done = max(0, row["done_count"] + delta)
-        conn.execute("UPDATE fees SET done_count=?, updated_at=? WHERE card_id=?",
-                     (done, datetime.datetime.now().isoformat(timespec="seconds"), card_id))
+        step = delta
+        if row["waiver_type"] == "amount":
+            step = delta * 1     # 金额类按 1 元步进，界面另有输入框可改精确值
+        done = max(0.0, row["done_value"] + step)
+        conn.execute(
+            "UPDATE fees SET done_value=?, done_count=?, updated_at=? WHERE card_id=?",
+            (done, int(done) if row["waiver_type"] == "count" else row["done_count"],
+             datetime.datetime.now().isoformat(timespec="seconds"), card_id))
+        return _card_payload(conn, card_id)
+
+
+@app.post("/api/cards/{card_id}/fee/waive")
+def waive_fee_cycle(request: Request, card_id: int, body: dict):
+    """手动勾选/撤销「本周期年费已减免」。body: {"waived": 布尔}
+
+    勾选后本周期不入账（可覆盖刚性年费）；周期滚转后自动复位。
+    若年费已入账，不自动冲正，请自行到账单模块调整该期金额。
+    """
+    require_auth(request)
+    waived = 1 if body.get("waived") else 0
+    with db() as conn:
+        row = conn.execute("SELECT id FROM fees WHERE card_id=?", (card_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="该卡未配置年费")
+        conn.execute(
+            "UPDATE fees SET waived_manual=?, updated_at=? WHERE card_id=?",
+            (waived, datetime.datetime.now().isoformat(timespec="seconds"), card_id))
         return _card_payload(conn, card_id)
 
 

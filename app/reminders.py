@@ -78,20 +78,35 @@ def _fee_benefit_state(conn: sqlite3.Connection, row: sqlite3.Row, card: dict, b
     # ---- 年费 ----
     fee = conn.execute("SELECT * FROM fees WHERE card_id=?", (row["id"],)).fetchone()
     fee_state = None
-    if fee and (fee["amount"] > 0 or fee["target_count"] > 0) and fee["next_date"]:
-        nd = parse(fee["next_date"])     # 不滚动：年费日过了保持负数（同款教训），bump 达标或改期后自然消失
-        fee_days = (nd - base).days
-        need = fee["target_count"] - fee["done_count"]
+    # 1.2.6-beta.2 修复：next_date 不再是硬前置（此前未填日期时保存成功但不显示=「无记录」假象）
+    if fee and (fee["amount"] > 0 or fee["target_value"] > 0 or fee["rule_note"]):
+        rigid = bool(fee["rigid"])
+        lifetime = bool(fee["lifetime"])
+        nd = parse(fee["next_date"])
+        fee_days = (nd - base).days if nd else None
+        wtype = "" if (rigid or lifetime) else fee["waiver_type"]
+        has_target = wtype in ("count", "amount", "points") and fee["target_value"] > 0
+        need = fee["target_value"] - fee["done_value"]
+        waived_manual = bool(fee["waived_manual"])
         fee_state = {
             "amount": fee["amount"],
-            "next_date": nd.isoformat(),
+            "next_date": nd.isoformat() if nd else "",
             "days": fee_days,
             "rule_note": fee["rule_note"],
-            "target_count": fee["target_count"],
-            "done_count": fee["done_count"],
-            "remaining": max(0, need),
-            "waived_possible": fee["target_count"] > 0,
-            "alert": fee_days <= FEE_LEAD_DEFAULT and (need > 0 or fee["target_count"] == 0),
+            "rigid": rigid,
+            "lifetime": lifetime,
+            "waived_manual": waived_manual,
+            "waiver_type": wtype,
+            "target_value": fee["target_value"],
+            "done_value": fee["done_value"],
+            "remaining": round(max(0, need), 2),
+            "waived_possible": has_target,
+            # 达成判定：手动勾选当期已减免 > 量化条件达标；终生免年费恒为 True
+            "waived": True if lifetime or waived_manual
+                      else ((fee["done_value"] >= fee["target_value"]) if has_target else None),
+            # 终生免年费不产生年费提醒
+            "alert": (not lifetime) and fee_days is not None and fee_days <= FEE_LEAD_DEFAULT
+                     and (rigid or not has_target or need > 0),
         }
     card["fee"] = fee_state
 
@@ -151,11 +166,12 @@ def snapshot(conn: sqlite3.Connection) -> dict:
             "amount": c["bill_amount"], "paid": c["bill_paid"],
         })
         f = c["fee"]
-        if f and f["alert"]:
+        if f and f["alert"] and f["days"] is not None:
             events.append({
                 "date": f["next_date"], "days": f["days"], "kind": "fee",
                 "card_id": c["id"], "card_name": c["name"], "title": "年费",
                 "remaining": f["remaining"], "amount": f["amount"],
+                "rigid": f["rigid"],
             })
         for b in c["benefits"]:
             if b["alert"]:
@@ -216,8 +232,18 @@ def notify_entries(conn: sqlite3.Connection, lead_days: int) -> list[dict]:
                 "combined": bool(c["report_combined"]),
             })
         f = c["fee"]
-        if f and f["alert"] and f["days"] <= lead_days:
-            extra = f"，还差 {f['remaining']} 笔免年费" if f["waived_possible"] and f["remaining"] > 0 else ""
+        if f and f["alert"] and f["days"] is not None and f["days"] <= lead_days:
+            unit = {"count": "笔", "amount": "元", "points": "分"}.get(f["waiver_type"], "")
+            if f["rigid"]:
+                extra = "（刚性年费，年费日计入账单）"
+            elif f["waived_manual"]:
+                extra = "（本周期已减免）"
+            elif f["waived_possible"] and f["remaining"] > 0:
+                extra = f"，还差 {f['remaining']:g} {unit}免年费"
+            elif f["waived_possible"]:
+                extra = "（减免条件已达标）"
+            else:
+                extra = ""
             out.append({
                 "kind": "fee", "card": c["name"], "title": "年费提醒",
                 "date": f["next_date"], "days": f["days"],
