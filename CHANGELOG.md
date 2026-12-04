@@ -2,11 +2,13 @@
 
 All notable changes to Fiscus are documented in this file.
 
-## [1.2.6-beta.4] - 2026-12-04
+## [1.2.6-beta.5] - 2026-12-04
 
 ### Fixed
 
 - 松林预设色调调整为冷绿色雪松灵感（素材库同步）。
+
+## [1.2.6-beta.4] - 2026-12-04
 
 ### Added
 
