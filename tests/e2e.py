@@ -381,9 +381,9 @@ with sync_playwright() as p:
     check("返回设置页", not pg.locator("#tab-settings").is_hidden()
           and pg.locator("#tab-smtp-help").is_hidden())
 
-    # 登录页设置（1.2.1-beta.8：照抄 SubDeck 六宫格 + 图标区）
+    # 登录页设置（1.2.1-beta.8：照抄 SubDeck 六宫格 + 图标区；1.2.6-beta.4 预设扩至 5 张共 8 卡）
     pg.click('.tab-item[data-tab="settings"]'); pg.wait_for_timeout(600)
-    check("背景六宫格渲染", pg.locator("#login-bg-picker .bg-card").count() == 6)
+    check("背景宫格渲染（渐变+5预设+自定义+无背景）", pg.locator("#login-bg-picker .bg-card").count() == 8)
     check("主题渐变默认选中", "on" in (pg.locator('#login-bg-picker [data-bg=""]').get_attribute("class") or ""))
     pg.click('#login-bg-picker [data-bg="preset:aurora"]')
     pg.wait_for_timeout(600)

@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from . import auth, feebilling, mailer, reminders
 from .db import MEDIA_DIR, db, get_setting, init_db, set_setting
 
-APP_VERSION = "1.2.6-beta.3"
+APP_VERSION = "1.2.6-beta.4"
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static")
 
 CARD_IMAGE_RE = re.compile(r"^card_\d+\.(png|jpg|webp)$")
@@ -30,7 +30,7 @@ COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 PALETTE = ["#ef5350", "#ab63f6", "#5c9dff", "#26a69a", "#66bb6a",
            "#ffa726", "#ff7043", "#ec407a", "#8d6e63", "#78909c"]
 IMAGE_MAX_BYTES = 4 * 1024 * 1024        # 卡面图 4MB
-ALLOWED_BG_PRESETS = {"aurora", "candy", "sunset"}
+ALLOWED_BG_PRESETS = {"aurora", "candy", "sunset", "pine", "deepsea"}
 ALLOWED_SKINS = {"solid", "glass", "glassplus"}
 ALLOWED_CYCLES = {"daily", "weekly", "monthly", "quarterly", "yearly"}
 

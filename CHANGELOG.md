@@ -2,6 +2,12 @@
 
 All notable changes to Fiscus are documented in this file.
 
+## [1.2.6-beta.4] - 2026-12-04
+
+### Added
+
+- 背景图预设扩充：松林、深海（外观面板预设行与登录页背景宫格同步更新，与 SubDeck / Specus 同步的家族预设素材）
+
 ## [1.2.6-beta.3] - 2026-12-03
 
 ### Changed
