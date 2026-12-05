@@ -6,6 +6,14 @@
   --accent-weak: rgba(79, 110, 247, .12);
   --bg: #F5F6FA;
   --bg-mask-rgb: 244, 246, 251; /* 背景图遮罩颜色（浅色主题：白雾） */
+  /* 出厂光斑背景浅色套（标准档）：光斑四色 + 基色三停 */
+  --blob-1: rgba(79, 110, 247, .18);
+  --blob-2: rgba(96, 165, 250, .14);
+  --blob-3: rgba(167, 139, 250, .12);
+  --blob-4: rgba(255, 183, 94, .12);
+  --blob-base-1: #eef1fb;
+  --blob-base-2: #e8ecf8;
+  --blob-base-3: #e4e9f6;
   --panel: #FFFFFF;
   --panel-2: #FBFBFE;
   --card: #FFFFFF;
@@ -23,6 +31,14 @@
 [data-theme="dark"] {
   --bg: #14161C;
   --bg-mask-rgb: 20, 22, 29;    /* 深色主题遮罩：黑雾 */
+  /* 出厂光斑背景（Cuniculus 同款渲染）：光斑四色 + 基色三停 */
+  --blob-1: rgba(99, 131, 255, .42);
+  --blob-2: rgba(96, 165, 250, .30);
+  --blob-3: rgba(167, 139, 250, .26);
+  --blob-4: rgba(232, 137, 74, .16);
+  --blob-base-1: #181d3f;
+  --blob-base-2: #111430;
+  --blob-base-3: #0b0d1e;
   --panel: #1D2029;
   --panel-2: #22252F;
   --card: #1D2029;
@@ -274,18 +290,28 @@ a { color: var(--accent); text-decoration: none; }
 
 /* ============ 主框架 ============ */
 .app { min-height: 100vh; }
-/* 外观背景层（照抄 SubDeck #bg-layer 结构）：皮肤色晕 / 自定义背景图 */
+/* 外观背景层（出厂光斑背景，Cuniculus 同款渲染：多重 radial 光斑 + 基色三停 + 噪点纹理；
+ * 颜色经 CSS 变量参数化，深浅主题各一套） */
 .app-bg {
   position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
-    radial-gradient(620px 420px at 10% -6%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
-    radial-gradient(700px 520px at 106% 16%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 72%),
-    radial-gradient(560px 420px at 50% 116%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 74%);
+    radial-gradient(620px 420px at 12% -4%,  var(--blob-1), transparent 60%),
+    radial-gradient(700px 520px at 92% 14%,  var(--blob-2), transparent 60%),
+    radial-gradient(760px 560px at 46% 112%, var(--blob-3), transparent 62%),
+    radial-gradient(480px 360px at 72% 46%,  var(--blob-4), transparent 65%),
+    linear-gradient(163deg, var(--blob-base-1) 0%, var(--blob-base-2) 55%, var(--blob-base-3) 100%);
+}
+.app-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 body[data-skin="solid"] .app-bg { opacity: .6; }   /* A 实色：背景保留但收敛（深色卡片为玻璃，需要背景透出） */
 body[data-skin="glass"] .app-bg { opacity: .72; }  /* B 点缀玻璃：柔和色晕 */
-body[data-skin="glassplus"] .app-bg { opacity: 1; } /* C 重度玻璃：色晕全开 */
-/* 自定义背景图模式：JS 切换 .has-bg-img 并注入背景 URL；遮罩浓度走 --bg-mask-a */
+body[data-skin="glassplus"] .app-bg { opacity: 1; } /* C 重度玻璃：色斑全开 */
+/* 自定义背景图模式：JS 切换 .has-bg-img 并注入背景 URL；遮罩浓度走 --bg-mask-a（光斑与噪点让位） */
 .app-bg.has-bg-img {
   background-image:
     linear-gradient(rgba(var(--bg-mask-rgb), var(--bg-mask-a, .35)), rgba(var(--bg-mask-rgb), var(--bg-mask-a, .35))),
@@ -293,6 +319,7 @@ body[data-skin="glassplus"] .app-bg { opacity: 1; } /* C 重度玻璃：色晕�
   background-size: cover; background-position: center;
   opacity: 1;
 }
+.app-bg.has-bg-img::after { display: none; }
 /* 实色风格下背景图编辑区禁用（照抄 SubDeck 1.7.0 保留行为）：编辑器淡化禁点 */
 .form-row.bg-disabled .bg-editor { opacity: .55; pointer-events: none; }
 .form-row.bg-disabled .preset-row { pointer-events: none; }
