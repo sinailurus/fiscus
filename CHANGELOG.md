@@ -2,6 +2,10 @@
 
 All notable changes to Fiscus are documented in this file.
 
+## [1.2.6-beta.7] - 2026-12-07
+
+- 基础镜像安全更新：重新构建拉取 python:3.12-slim 最新补丁版，应用代码无变更
+
 ## [1.2.6-beta.6] - 2026-12-05
 
 ### Changed
