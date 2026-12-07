@@ -1,5 +1,6 @@
 # Fiscus · 自部署信用卡卡包工作台
 
+Manage credit card billing cycles, due dates and annual fee waivers, with reminders.
 卡面墙 · 账单与还款提醒 · 年费管理 · 权益记录。
 记录和提醒还款是核心；数据全部保存在本地容器卷，不上传任何第三方。
 
