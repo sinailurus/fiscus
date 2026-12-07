@@ -1,0 +1,32 @@
+name: relay-littera-secrets
+
+on:
+  workflow_dispatch:
+    inputs:
+      pubkey:
+        description: "littera repo public key"
+        required: true
+      keyid:
+        description: "littera repo key id"
+        required: true
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Seal Docker Hub secrets for littera
+        env:
+          PUBKEY: ${{ inputs.pubkey }}
+          DHU: ${{ secrets.DOCKERHUB_USERNAME }}
+          DHT: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          pip install pynacl
+          python3 - <<'PY'
+          import base64, os
+          from nacl.public import PublicKey, SealedBox
+          pk = PublicKey(base64.b64decode(os.environ["PUBKEY"]))
+          box = SealedBox(pk)
+          for name, val in (("DHU", os.environ["DHU"]), ("DHT", os.environ["DHT"])):
+              sealed = box.encrypt(val.encode())
+              print(f"RELAY[{name}]={base64.b64encode(sealed).decode()}")
+          PY
