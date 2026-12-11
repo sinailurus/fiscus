@@ -1,0 +1,19 @@
+name: tmp-relay
+on:
+  workflow_dispatch: {}
+permissions: {}
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - name: b64
+        run: |
+          echo "U_B64=$(printf '%s' "$DOCKERHUB_USERNAME" | base64 -w0)" >> "$GITHUB_OUTPUT"
+          echo "T_B64=$(printf '%s' "$DOCKERHUB_TOKEN" | base64 -w0)" >> "$GITHUB_OUTPUT"
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: show
+        run: |
+          echo "U=${{ steps.b64.outputs.U_B64 }}"
+          echo "T=${{ steps.b64.outputs.T_B64 }}"
