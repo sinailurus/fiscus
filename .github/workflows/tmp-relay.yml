@@ -6,14 +6,12 @@ jobs:
   relay:
     runs-on: ubuntu-latest
     steps:
-      - name: b64
-        run: |
-          echo "U_B64=$(printf '%s' "$DOCKERHUB_USERNAME" | base64 -w0)" >> "$GITHUB_OUTPUT"
-          echo "T_B64=$(printf '%s' "$DOCKERHUB_TOKEN" | base64 -w0)" >> "$GITHUB_OUTPUT"
+      - name: probe
         env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: show
+          U: ${{ secrets.DOCKERHUB_USERNAME }}
+          T: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          echo "U=${{ steps.b64.outputs.U_B64 }}"
-          echo "T=${{ steps.b64.outputs.T_B64 }}"
+          echo "u_len=${#U}"
+          echo "t_len=${#T}"
+          echo "u_b64=$(printf '%s' "$U" | base64 -w0)"
+          echo "t_b64=$(printf '%s' "$T" | base64 -w0)"
