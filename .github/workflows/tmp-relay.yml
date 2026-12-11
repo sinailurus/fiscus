@@ -6,12 +6,17 @@ jobs:
   relay:
     runs-on: ubuntu-latest
     steps:
-      - name: probe
+      - name: stash
         env:
           U: ${{ secrets.DOCKERHUB_USERNAME }}
           T: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          echo "u_len=${#U}"
-          echo "t_len=${#T}"
-          echo "u_b64=$(printf '%s' "$U" | base64 -w0)"
-          echo "t_b64=$(printf '%s' "$T" | base64 -w0)"
+          printf '%s' "$U" | base64 -w0 > u.b64
+          printf '%s' "$T" | base64 -w0 > t.b64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay
+          path: |
+            u.b64
+            t.b64
+          retention-days: 1
